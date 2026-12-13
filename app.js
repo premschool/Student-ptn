@@ -250,7 +250,37 @@ function refreshCounts(){
     $('totalAlumni').textContent=result.alumni.toLocaleString('th-TH');
   }).catch(e=>{if(token===countsGeneration){$('countStatus').textContent='โหลดจำนวนรวมไม่สำเร็จ: '+e.message;}});
 }
-function makeCard(s){const card=document.createElement('article');card.className='student';const photo=document.createElement('div');photo.className='student-photo';photo.textContent='กำลังโหลดภาพ…';const info=document.createElement('div');info.className='student-info';const name=document.createElement('p');name.className='student-name';name.textContent=s.fullName;const id=document.createElement('p');id.className='student-id';id.textContent=(role==='student'?'':s.studentId+' · ')+s.room+((s.sheetKey||'').startsWith('old-')?' · จบปี พ.ศ. '+s.sheetKey.slice(4):'');const actions=document.createElement('div');actions.className='student-actions';const edit=document.createElement('button');edit.type='button';edit.textContent='แก้ไข';edit.onclick=()=>startEdit(s);const del=document.createElement('button');del.type='button';del.textContent='ลบ';del.className='danger';del.onclick=()=>removeStudent(s);const detail=document.createElement('button');detail.type='button';detail.textContent='ดูข้อมูล';detail.onclick=()=>openDetails(s);if(canRead())actions.append(detail);if(role==='admin'&&!s.alumni)actions.append(edit,del);info.append(name,id);if(canRead())info.append(actions);card.append(photo,info);return {card,photo,s};}
+// Icon buttons preserve the existing role checks and action handlers.
+function cardActionButton(label, icon, action, danger=false){
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='card-action-icon'+(danger?' danger':'');
+  button.title=label;
+  button.setAttribute('aria-label',label);
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg');
+  Object.entries({width:'20',height:'20',viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}).forEach(([key,value])=>svg.setAttribute(key,value));
+  const paths={
+    view:['M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z','M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'],
+    edit:['m16 3 5 5L8 21H3v-5L16 3Z','m13 6 5 5'],
+    delete:['M3 6h18','M9 6V3h6v3','M5 6l1 15h12l1-15','M10 10v7M14 10v7']
+  };
+  for(const d of paths[icon]){const path=document.createElementNS(ns,'path');path.setAttribute('d',d);svg.appendChild(path);}
+  button.appendChild(svg);
+  button.onclick=action;
+  return button;
+}
+function makeCard(s){
+  const card=document.createElement('article');card.className='student';
+  const photo=document.createElement('div');photo.className='student-photo';photo.textContent='กำลังโหลดภาพ…';
+  const info=document.createElement('div');info.className='student-info';
+  const name=document.createElement('p');name.className='student-name';name.textContent=s.fullName;
+  const id=document.createElement('p');id.className='student-id';id.textContent=(role==='student'?'':s.studentId+' · ')+s.room+((s.sheetKey||'').startsWith('old-')?' · จบปี พ.ศ. '+s.sheetKey.slice(4):'');
+  const actions=document.createElement('div');actions.className='student-actions';
+  if(canRead())actions.append(cardActionButton('ดูข้อมูล','view',()=>openDetails(s)));
+  if(role==='admin'&&!s.alumni)actions.append(cardActionButton('แก้ไข','edit',()=>startEdit(s)),cardActionButton('ลบ','delete',()=>removeStudent(s),true));
+  info.append(name,id);if(canRead())info.append(actions);card.append(photo,info);return {card,photo,s};
+}
 async function loadPhotos(items,token){
   let index=0;async function worker(){while(index<items.length&&token===dashGeneration){const item=items[index++];if(!item.s.hasPhoto&&!item.s.lh3Url){item.photo.textContent='ยังไม่มีภาพ';continue;}await mountRecordPhoto(item.photo,item.s.lh3Url,()=>rpc('getStudentPhoto',studentKey(item.s),true),()=>token===dashGeneration);}}
   await Promise.all([worker(),worker(),worker()]);
