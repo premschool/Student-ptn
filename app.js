@@ -1,0 +1,369 @@
+(function () {
+'use strict';
+const $ = id => document.getElementById(id);
+if(!Element.prototype.replaceChildren)Element.prototype.replaceChildren=function(...nodes){while(this.firstChild)this.removeChild(this.firstChild);nodes.forEach(n=>this.appendChild(n));};
+const form = $('studentForm'), img = $('preview');
+let cropper = null, croppedBlob = null, originalFile = null, currentUrl = null;
+let busy = false, loading = false, cropReady = false, generation = 0, faceModelReady = false;
+let savedCropData = null;
+let authToken=null,role=null,own=null,authEpoch=0;
+const PROFILE_FIELDS=["คำนำหน้า", "ชื่อ", "นามสกุล", "วัน/เดือน/ปี เกิด", "เลขประชาชน", "เลขที่", "หมู่ที่", "ชื่อบ้าน", "ตำบล", "อำเภอ/เขต", "จังหวัด", "รหัสไปรษณีย์"];
+const CSV_HEADERS=["เลขประจำตัว", "คำนำหน้า", "ชื่อ", "นามสกุล", "วัน/เดือน/ปี เกิด", "เลขประชาชน", "ชั้นเรียน", "ห้องเรียน", "เลขที่", "หมู่ที่", "ชื่อบ้าน", "ตำบล", "อำเภอ/เขต", "จังหวัด", "รหัสไปรษณีย์"];
+function readProfile(){return Object.fromEntries(PROFILE_FIELDS.map((k,i)=>[k,$('profile'+i).value.trim()]));}
+function fillProfile(p={}){PROFILE_FIELDS.forEach((k,i)=>$('profile'+i).value=p[k]||'');syncName();}
+function syncName(){const p=readProfile(),parts=[p['คำนำหน้า'],p['ชื่อ'],p['นามสกุล']];$('fullName').readOnly=parts.some(Boolean);if(parts.some(Boolean))$('fullName').value=parts.filter(Boolean).join(' ').replace(/\s+/g,' ');}
+for(let i=0;i<3;i++)$('profile'+i).addEventListener('input',syncName);
+function canRead(){return ['admin','director','staff'].includes(role);}
+
+let editing=null, existingPhoto='', dashGeneration=0, dashPage=1, dashPages=1, dashBusy=false, countsGeneration=0;
+function fillRooms(level,select,placeholder=false,selected=''){
+  select.replaceChildren();if(placeholder)select.add(new Option('-- เลือกชั้นเรียน --',''));if(level){const start=level==='lower'?1:4;for(let n=start;n<start+3;n++)for(let r=1;r<=3;r++){const value=`ม.${n}/${r}`;select.add(new Option(value,value));}}if(selected)select.value=selected;
+}
+$('level').onchange=()=>fillRooms($('level').value,$('room'),true);
+fillRooms('lower',$('dashRoom'));
+let roomSelectionGeneration=0;
+async function selectDirectoryLevel(level,selected=''){
+  const generation=++roomSelectionGeneration,epoch=authEpoch;
+  const current=()=>generation===roomSelectionGeneration&&epoch===authEpoch&&$('dashLevel').value===level;
+  dashGeneration++;$('studentCards').replaceChildren();$('dashRoom').replaceChildren();$('prevPage').disabled=$('nextPage').disabled=true;$('totalRoom').textContent=$('totalFiltered').textContent='—';$('pageLabel').textContent='1 / 1';
+  $('dashRoomLabel').textContent=level==='alumni'?'ปีที่จบการศึกษา (พ.ศ.)':'ห้องเรียน';
+  $('roomCountLabel').textContent=level==='alumni'?'ศิษย์เก่าในรุ่น':'นักเรียนในห้อง';
+  $('dashRoom').disabled=true;$('refreshBtn').disabled=true;
+  try{
+    if(level==='alumni'){
+      dashMessage('กำลังโหลดปีที่จบการศึกษา...');
+      const years=await rpc('listArchiveYears');if(!current())return;
+      years.forEach(y=>$('dashRoom').add(new Option('จบปี พ.ศ. '+y.slice(4),y)));
+      if(!years.length){$('totalRoom').textContent=$('totalFiltered').textContent='0';refreshCounts();dashMessage('ยังไม่มีทะเบียนศิษย์เก่า');return;}
+      if(years.includes(selected))$('dashRoom').value=selected;
+    }else fillRooms(level,$('dashRoom'),false,selected);
+    if(current())await loadDashboard(1);
+  }catch(e){if(current())dashMessage(e.message,true);}
+  finally{if(current()){$('dashRoom').disabled=!$('dashRoom').value;$('refreshBtn').disabled=!$('dashRoom').value;}}
+}
+$('dashLevel').onchange=()=>{ $('search').value='';return selectDirectoryLevel($('dashLevel').value); };
+$('dashRoom').onchange=()=>loadDashboard(1);
+function rpc(method,...args){
+  const payload=['login','getGuestTotal'].includes(method)?args:[authToken,...args];
+  return window.PTN_API.call(method,payload);
+}
+// No native form navigation: button and Enter both call the same asynchronous handler.
+async function handleLogin(event) {
+  if(event) event.preventDefault();
+  if(!window.ptnReady || $('loginBtn').disabled || ! $('loginForm').reportValidity()) return;
+  $('loginBtn').disabled=true;
+  $('accessMessage').textContent='กำลังเข้าสู่ระบบ...';
+  let res;
+  try {
+    res=await rpc('login',$('loginUser').value.trim(),$('loginPass').value);
+    if(!res || typeof res.token!=='string' || !res.token || !['admin','director','staff','student'].includes(res.role)) throw new Error('ข้อมูลตอบกลับจากระบบ Login ไม่ถูกต้อง กรุณาตรวจสอบ Deployment');
+    authToken=res.token; role=res.role; authEpoch++;
+    // Initialize the next view before hiding Login; failures must remain visible.
+    resetEditor();
+    $('roleLabel').textContent=({admin:'ผู้ดูแลระบบ',director:'ผู้อำนวยการ (อ่านอย่างเดียว)',staff:'บุคลากร (อ่านอย่างเดียว)',student:'บัญชีนักเรียน'})[role];
+    $('adminNav').hidden=!canRead();for(const id of ['navCreate','navImport','navAccounts','navRollover'])$(id).hidden=role!=='admin';
+    syncSessionNavigation();
+    $('dashLevel').querySelector('option[value=alumni]').hidden=false;$('directoryHint').hidden=role==='student';$('directoryHint').textContent=role==='student'?'':'ค้นหาและดูข้อมูลนักเรียน · แก้ไขและย้ายห้องได้เฉพาะ Admin';$('dashboardStats').hidden=role==='student';$('countStatus').hidden=role==='student';showPage('dashboard');
+    $('totalAll').textContent=$('totalAlumni').textContent=$('totalRoom').textContent=$('totalFiltered').textContent='—';$('countStatus').textContent='';
+    $('loginForm').reset();
+    $('accessMessage').textContent='';
+    $('appContent').hidden=false;
+    $('accessPage').hidden=true;
+    refreshGuest();if(role==='student'){await loadOwnDashboard(true);}else{$('dashLevel').value='lower';$('search').value='';await selectDirectoryLevel('lower');}
+  } catch(err) {
+    const detail=err && err.message ? err.message : String(err);
+    if(authToken) { try { await rpc('logout'); } catch(ignore) {} }
+    authEpoch++; dashGeneration++; countsGeneration++;
+    authToken=null; role=null; own=null;
+    clearOwnProfile();$('appContent').hidden=true; $('accessPage').hidden=false;
+    $('accessMessage').textContent=detail;
+  } finally { $('loginBtn').disabled=false; }
+}
+$('loginBtn').addEventListener('click',handleLogin);
+$('loginForm').addEventListener('submit',handleLogin);
+$('loginForm').addEventListener('keydown',function(event){
+  if(event.key==='Enter' && !event.isComposing && event.target.tagName==='INPUT') handleLogin(event);
+});
+$('logoutBtn').onclick=async()=>{if(busy||dashBusy)return;const old=authToken;try{if(old)await rpc('logout');}catch(e){}authEpoch++;dashGeneration++;countsGeneration++;authToken=null;role=null;own=null;clearOwnProfile();closeDetails();$('viewerPassword').value='';$('accountStatus').textContent='';$('importForm').reset();$('importMessage').textContent='';resetEditor();$('studentCards').replaceChildren();$('search').value='';$('studentInfo').textContent='';$('studentInfo').hidden=true;$('accessMessage').textContent='';$('appContent').hidden=true;$('accessPage').hidden=false;};
+$('confirmBtn').onclick=()=>{if(role!=='student'||!own||busy)return;resetEditor();$('level').value=Number(own.room[2])<=3?'lower':'upper';fillRooms($('level').value,$('room'),true,own.room);$('fullName').value=own.fullName;$('studentId').value=own.studentId;updateFileName();$('studentInfo').hidden=false;$('studentInfo').textContent=own.studentId+' · '+own.fullName+' · '+own.room;showPage('editor');if(own.alumni){$('studentInfo').textContent+=' · จบปี '+own.graduationYear;$('workLearn').value=own.workLearn;$('alumniPhone').value=own.phone;$('uploadBtn').textContent='บันทึกข้อมูลศิษย์เก่า';}message('เลือกรูปภาพใหม่แล้ว Crop ก่อนบันทึก','ok');updateControls();loadOwnPhoto();};
+$('cancelOwnConfirm').onclick=()=>{showPage('dashboard');loadOwnDashboard(false);};
+fillRooms('lower',$('importRoom'));$('importLevel').onchange=()=>fillRooms($('importLevel').value,$('importRoom'));
+$('downloadTemplate').onclick=()=>{const a=document.createElement('a');const url=URL.createObjectURL(new Blob(['\uFEFF'+CSV_HEADERS.join(',')+'\r\n'],{type:'text/csv;charset=utf-8'}));a.href=url;a.download='PTN_student_template.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);};
+$('importForm').onsubmit=async e=>{e.preventDefault();if(busy||role!=='admin')return;const file=$('importFile').files[0];if(!file)return;if(file.size>1000000){await dialog('error','ไฟล์ใหญ่เกินไป','กรุณาใช้ CSV ไม่เกิน 1 MB');return;}const room=$('importRoom').value;if(!await confirmAction('นำเข้ารายชื่อ','เทมเพลตใหม่จะแยกห้องอัตโนมัติและอัปเดตรหัสเดิมในห้องเดิม (ไม่ลบภาพ)' ,'นำเข้า'))return;busy=true;updateControls();$('importMessage').textContent='กำลังนำเข้า...';try{const csv=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('อ่านไฟล์ไม่สำเร็จ'));reader.readAsText(file,'UTF-8');});const result=await rpc('importStudents',room,csv,$('onlyM1').checked);$('importForm').reset();$('importMessage').textContent='นำเข้าสำเร็จ '+result.count+' คน';await dialog('success','นำเข้าสำเร็จ','เพิ่มใหม่ '+result.added+' คน · อัปเดต '+result.updated+' คน');refreshCounts();}catch(e){$('importMessage').textContent=e.message;await dialog('error','นำเข้าไม่สำเร็จ',e.message);}finally{busy=false;updateControls();}};
+$('navImport').onclick=async()=>{if(busy||dashBusy||role!=='admin')return;if(!$('editorPage').hidden&&!await leaveEditor())return;resetEditor();showPage('import');};
+function studentKey(s){return {room:s.sheetKey||s.room,id:s.id,revision:s.revision};}
+function setAdminMenu(open){
+  const expanded=role==='admin'&&!!open;
+  $('adminNav').classList.toggle('nav-open',expanded);
+  $('navToggle').setAttribute('aria-expanded',String(expanded));
+  $('navToggle').setAttribute('aria-label',expanded?'ปิดเมนูผู้ดูแลระบบ':'เปิดเมนูผู้ดูแลระบบ');
+}
+function syncSessionNavigation(){
+  const student=role==='student';
+  $('appContent').classList.toggle('student-compact',student);
+  $('sessionBar').classList.toggle('student-session',student);
+  $('roleLabel').hidden=student;
+  $('studentAccountBtn').hidden=!student;
+  $('studentAccountBtn').textContent=$('roleLabel').textContent||'บัญชีนักเรียน';
+  $('adminNav').dataset.admin=String(role==='admin');
+  setAdminMenu(false);
+}
+$('navToggle').onclick=()=>{if(role==='admin')setAdminMenu(!$('adminNav').classList.contains('nav-open'));};
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('adminNav').classList.contains('nav-open')){setAdminMenu(false);if($('navToggle').getClientRects().length)$('navToggle').focus();}});
+$('studentAccountBtn').onclick=async()=>{
+  if(role!=='student'||busy||loading||dashBusy)return;
+  if(!$('editorPage').hidden){await $('backVillage').onclick();return;}
+  if(!$('studentConfirm').hidden){$('cancelOwnConfirm').onclick();return;}
+  if(!$('dashboardPage').hidden){$('ownPage').scrollIntoView({block:'start',behavior:'auto'});return;}
+  showPage('dashboard');loadOwnDashboard(false);
+};
+function showPage(page){setAdminMenu(false);$('ownPage').hidden=!(role==='student'&&page==='dashboard');$('backVillage').hidden=role!=='student'||page!=='editor';$('rolloverPage').hidden=page!=='rollover';$('navRollover').classList.toggle('active',page==='rollover');$('accountsPage').hidden=page!=='accounts';$('navAccounts').classList.toggle('active',page==='accounts');closeDetails();$('editorPage').hidden=page!=='editor';$('dashboardPage').hidden=page!=='dashboard'||(role==='student'&&!own);$('studentConfirm').hidden=page!=='confirm';$('importPage').hidden=page!=='import';$('navImport').classList.toggle('active',page==='import');$('navCreate').classList.toggle('active',page==='editor');$('navDashboard').classList.toggle('active',page==='dashboard');}
+function resetEditor(){editing=null;existingPhoto='';form.reset();fillProfile();updateFileName();fillRooms('',$('room'),true);resetPhoto();$('editBanner').hidden=true;$('uploadBtn').textContent=role==='admin'?'บันทึกข้อมูล (แนบภาพได้)':'บันทึกภาพนักเรียน';updateControls();}
+async function confirmAction(title,text,confirmText='ยืนยัน'){if(window.Swal){const r=await Swal.fire({icon:'warning',title,text,showCancelButton:true,confirmButtonText:confirmText,cancelButtonText:'ยกเลิก',confirmButtonColor:'#a32626'});return r.isConfirmed;}return confirm(title+'\n'+text);}
+function nativePasswordPrompt(title,text,confirmText){return new Promise(resolve=>{
+  const modal=$('nativePassword'),f=$('nativePasswordForm'),input=$('nativePasswordInput');let previous=document.activeElement;
+  $('nativePasswordTitle').textContent=title;$('nativePasswordText').textContent=text;$('nativePasswordSubmit').textContent=confirmText;input.value='';modal.hidden=false;
+  function close(value){modal.hidden=true;input.value='';f.onsubmit=null;$('nativePasswordCancel').onclick=null;modal.onkeydown=null;if(previous&&previous.focus)previous.focus();resolve(value);}
+  f.onsubmit=e=>{e.preventDefault();if(input.value)close(input.value);};$('nativePasswordCancel').onclick=()=>close(null);modal.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();close(null);}};input.focus();
+});}
+async function requestCrudPassword(title,text,confirmText){
+  if(!window.Swal)return nativePasswordPrompt(title,text,confirmText);
+  const result=await Swal.fire({icon:'warning',title,text,input:'password',inputLabel:'รหัสผ่านเพื่อยืนยัน',inputPlaceholder:'กรอกรหัสผ่าน',inputAttributes:{autocomplete:'off',maxlength:'128'},showCancelButton:true,confirmButtonText:confirmText,cancelButtonText:'ยกเลิก',confirmButtonColor:confirmText==='ลบข้อมูล'?'#a32626':'#1659ad',inputValidator:v=>!v?'กรุณากรอกรหัสผ่าน':undefined,allowOutsideClick:false});
+  return result.isConfirmed&&typeof result.value==='string'&&result.value?result.value:null;
+}
+async function leaveEditor(){if(busy)return false;if(editing||originalFile||$('fullName').value||$('studentId').value){if(!await confirmAction('ละทิ้งการแก้ไข?','ข้อมูลที่ยังไม่ได้บันทึกจะหายไป','ละทิ้ง'))return false;}return true;}
+$('navCreate').onclick=async()=>{if(role!=='admin'||busy||dashBusy)return;if(!$('editorPage').hidden&&!editing)return;if(!$('editorPage').hidden&&!await leaveEditor())return;resetEditor();showPage('editor');};
+$('navDashboard').onclick=async()=>{if(busy||dashBusy)return;if(!$('editorPage').hidden&&!await leaveEditor())return;resetEditor();showPage('dashboard');loadDashboard(1);};
+$('cancelEdit').onclick=async()=>{if(busy||!await leaveEditor())return;resetEditor();showPage('dashboard');loadDashboard(dashPage);};
+function renderExisting(){if(role==='student'&&own){loadOwnPhoto();return;}if(editing&&existingPhoto){img.referrerPolicy='no-referrer';img.src=existingPhoto;setPhotoVisible(true);$('photoBox').classList.add('final');message('ใช้ภาพเดิม หรือเลือกภาพใหม่เพื่อ Crop');}}
+async function startEdit(s){if(role!=='admin'||dashBusy||busy)return;dashBusy=true;try{const details=await rpc('getStudentDetails',studentKey(s));resetEditor();editing=s;existingPhoto='';$('level').value=Number(s.room[2])<=3?'lower':'upper';fillRooms($('level').value,$('room'),true,s.room);$('fullName').value=s.fullName;fillProfile(details.profile);$('studentId').value=s.studentId;updateFileName();$('editBanner').hidden=false;$('editTitle').textContent='แก้ไข: '+s.fullName;$('uploadBtn').textContent='บันทึกการแก้ไข';showPage('editor');loading=true;updateControls();message('กำลังโหลดภาพเดิม...');const target=editing;try{const url=await resolvePhoto(details.lh3Url,()=>rpc('getStudentPhoto',studentKey(s),false),()=>editing===target&&!originalFile&&role==='admin');if(editing===target&&!originalFile){existingPhoto=url||'';if(url)renderExisting();else message('ยังไม่มีภาพ สามารถเพิ่มภาพภายหลังได้');}}catch(e){if(editing===target&&!originalFile)message('โหลดภาพเดิมไม่สำเร็จ สามารถแก้ข้อมูลหรือเลือกภาพใหม่ได้','error');}finally{if(editing===target&&!originalFile){loading=false;updateControls();}}}catch(e){await dialog('error','โหลดข้อมูลไม่สำเร็จ',e.message);}finally{dashBusy=false;}}
+let detailEpoch=0;
+function clearDetailValues(){
+  $('detailValues').replaceChildren();
+  $('detailExtraValues').replaceChildren();
+  $('detailExtra').open=false;
+  $('detailExtra').hidden=true;
+}
+function closeDetails(){detailEpoch++;$('detailModal').hidden=true;$('detailTitle').textContent='ข้อมูลนักเรียน';clearDetailValues();}
+$('closeDetails').onclick=closeDetails;
+function orderedDetailFields(d){
+  const p=d.profile||{};
+  const year=d.alumni?String(d.sheetKey||'').replace(/^old-/,''):'';
+  const room=d.alumni&&year?`${d.room||'—'} · ศิษย์เก่าจบปี พ.ศ. ${year}`:d.room;
+  return [
+    ['เลขประจำตัว',d.studentId],
+    ['ชั้นเรียน',room],
+    ['คำนำหน้าชื่อ',p['คำนำหน้า']],
+    ['ชื่อ',p['ชื่อ']],
+    ['นามสกุล',p['นามสกุล']],
+    ['วัน/เดือน/ปี เกิด',p['วัน/เดือน/ปี เกิด']],
+    ['ชื่อบ้าน',p['ชื่อบ้าน']],
+    ['เลขที่',p['เลขที่']],
+    ['หมู่',p['หมู่ที่']],
+    ['ตำบล',p['ตำบล']],
+    ['จังหวัด',p['จังหวัด']],
+    ['รหัสไปรษณีย์',p['รหัสไปรษณีย์']],
+    ['จำนวนครั้งที่ Login',String(d.guest??0)]
+  ];
+}
+function extraDetailFields(d){
+  const p=d.profile||{};
+  const fields=[['เลขประชาชน',p['เลขประชาชน']],['อำเภอ/เขต',p['อำเภอ/เขต']]];
+  if(d.alumni)fields.push(['ทำงานหรือเรียนต่อ',d.workLearn],['เบอร์โทรติดต่อ',d.phone]);
+  return fields;
+}
+function renderDetailFields(target,fields){
+  for(const [k,v] of fields){
+    const dt=document.createElement('dt'),dd=document.createElement('dd');
+    dt.textContent=k;
+    dd.textContent=v===undefined||v===null||v===''?'—':String(v);
+    target.append(dt,dd);
+  }
+}
+async function openDetails(s){
+  if(!canRead())return;
+  const epoch=++detailEpoch,auth=authEpoch;
+  $('detailModal').hidden=false;
+  $('detailTitle').textContent='กำลังโหลดข้อมูล…';
+  clearDetailValues();
+  try{
+    const d=await rpc('getStudentDetails',studentKey(s));
+    if(epoch!==detailEpoch||auth!==authEpoch||!canRead())return;
+    $('detailTitle').textContent=d.fullName;
+    renderDetailFields($('detailValues'),orderedDetailFields(d));
+    renderDetailFields($('detailExtraValues'),extraDetailFields(d));
+    $('detailExtra').hidden=false;
+  }catch(e){if(epoch===detailEpoch&&auth===authEpoch)$('detailTitle').textContent=e.message;}
+}
+async function viewerStatus(){if(role!=='admin')return;const epoch=authEpoch;try{const rows=await rpc('getViewerStatus');if(epoch!==authEpoch)return;const select=$('viewerRole'),previous=select.value;select.replaceChildren(new Option('-- เลือกบัญชี --',''));for(const x of rows){select.add(new Option(x.username+' ('+x.role+') · '+(x.configured?'เปิดใช้งาน':'ยังไม่ตั้งรหัส'),x.username));}if(rows.some(x=>x.username===previous))select.value=previous;$('accountStatus').textContent=rows.length?'บัญชีบุคลากร '+rows.length+' บัญชี':'ยังไม่มีบัญชี Director/Staff — เพิ่มในชีต setting';}catch(e){if(epoch===authEpoch)$('accountStatus').textContent=e.message;}}
+$('navAccounts').onclick=async()=>{if(role!=='admin'||busy||dashBusy)return;if(!$('editorPage').hidden&&!await leaveEditor())return;resetEditor();showPage('accounts');viewerStatus();};
+async function changeViewer(disable){if(role!=='admin'||busy||dashBusy)return;const viewer=$('viewerRole').value,p=$('viewerPassword').value;if(!viewer){await dialog('warning','กรุณาเลือกบัญชี','เลือก username ก่อนดำเนินการ');return;}if(!disable&&(p.length<6||p.length>128||/^\s*$/.test(p)||/[\x00-\x1f\x7f]/.test(p))){await dialog('warning','รหัสผ่านไม่ครบเงื่อนไข','กรุณากรอกรหัสผ่าน 6–128 ตัวอักษร (ใช้ตัวเลขล้วนได้)');return;}dashBusy=true;try{const pin=await requestCrudPassword('ยืนยันจัดการบัญชี',viewer,disable?'ปิดบัญชี':'บันทึก');if(pin===null)return;await (disable?rpc('disableViewer',viewer,pin):rpc('setViewerPassword',viewer,p,pin));$('viewerPassword').value='';await viewerStatus();await dialog('success','บันทึกสำเร็จ','อัปเดตบัญชี '+viewer+' แล้ว');}catch(e){await dialog('error','ไม่สำเร็จ',e.message);}finally{dashBusy=false;}}
+$('setViewer').onclick=()=>changeViewer(false);$('disableViewer').onclick=()=>changeViewer(true);
+function dashMessage(text,error=false){$('dashStatus').textContent=text;$('dashStatus').className='status '+(error?'error':'');}
+function refreshCounts(){
+  const token=++countsGeneration;
+  $('countStatus').textContent='';
+  $('totalAll').textContent=$('totalAlumni').textContent='—';
+  if(role==='student')return;
+  rpc('getRoomCounts',true).then(result=>{
+    if(token!==countsGeneration)return;
+    if(!result||!Number.isSafeInteger(result.current)||result.current<0||!Number.isSafeInteger(result.alumni)||result.alumni<0){
+      if(Array.isArray(result))$('totalAll').textContent=result.reduce((n,x)=>n+Number(x.count||0),0).toLocaleString('th-TH');
+      $('countStatus').textContent='กรุณาอัปเดต Code.gs เป็น V6.5.3 และ Deploy New version เพื่อแสดงยอดศิษย์เก่า';return;
+    }
+    $('totalAll').textContent=result.current.toLocaleString('th-TH');
+    $('totalAlumni').textContent=result.alumni.toLocaleString('th-TH');
+  }).catch(e=>{if(token===countsGeneration){$('countStatus').textContent='โหลดจำนวนรวมไม่สำเร็จ: '+e.message;}});
+}
+function makeCard(s){const card=document.createElement('article');card.className='student';const photo=document.createElement('div');photo.className='student-photo';photo.textContent='กำลังโหลดภาพ…';const info=document.createElement('div');info.className='student-info';const name=document.createElement('p');name.className='student-name';name.textContent=s.fullName;const id=document.createElement('p');id.className='student-id';id.textContent=(role==='student'?'':s.studentId+' · ')+s.room+((s.sheetKey||'').startsWith('old-')?' · จบปี พ.ศ. '+s.sheetKey.slice(4):'');const actions=document.createElement('div');actions.className='student-actions';const edit=document.createElement('button');edit.type='button';edit.textContent='แก้ไข';edit.onclick=()=>startEdit(s);const del=document.createElement('button');del.type='button';del.textContent='ลบ';del.className='danger';del.onclick=()=>removeStudent(s);const detail=document.createElement('button');detail.type='button';detail.textContent='ดูข้อมูล';detail.onclick=()=>openDetails(s);if(canRead())actions.append(detail);if(role==='admin'&&!s.alumni)actions.append(edit,del);info.append(name,id);if(canRead())info.append(actions);card.append(photo,info);return {card,photo,s};}
+async function loadPhotos(items,token){
+  let index=0;async function worker(){while(index<items.length&&token===dashGeneration){const item=items[index++];if(!item.s.hasPhoto&&!item.s.lh3Url){item.photo.textContent='ยังไม่มีภาพ';continue;}await mountRecordPhoto(item.photo,item.s.lh3Url,()=>rpc('getStudentPhoto',studentKey(item.s),true),()=>token===dashGeneration);}}
+  await Promise.all([worker(),worker(),worker()]);
+}
+async function loadDashboard(page=1){const token=++dashGeneration;const room=$('dashRoom').value,q=$('search').value;if(!room){dashMessage($('dashLevel').value==='alumni'?'ยังไม่มีทะเบียนศิษย์เก่า':'กรุณาเลือกห้องเรียน');return;}dashMessage('กำลังโหลดข้อมูล...');$('studentCards').replaceChildren();$('prevPage').disabled=$('nextPage').disabled=true;$('totalRoom').textContent=$('totalFiltered').textContent='—';refreshCounts();try{const res=await rpc('listStudents',room,q,page);if(token!==dashGeneration)return;dashPage=res.page;dashPages=res.pages;$('totalRoom').textContent=res.total;$('totalFiltered').textContent=res.filtered;$('pageLabel').textContent=`${dashPage} / ${dashPages}`;$('prevPage').disabled=dashPage<=1;$('nextPage').disabled=dashPage>=dashPages;dashMessage(`${res.room} · ${res.filtered} รายการ`);if(!res.students.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='ไม่พบข้อมูลนักเรียน';$('studentCards').append(empty);return;}const items=res.students.map(makeCard);$('studentCards').append(...items.map(x=>x.card));loadPhotos(items,token);}catch(e){if(token===dashGeneration)dashMessage(e.message,true);}}
+$('dashboardFilter').onsubmit=e=>{e.preventDefault();loadDashboard(1);};$('prevPage').onclick=()=>loadDashboard(dashPage-1);$('nextPage').onclick=()=>loadDashboard(dashPage+1);
+async function removeStudent(s){if(role!=='admin'||dashBusy||busy)return;dashBusy=true;try{const password=await requestCrudPassword('ยืนยันการลบข้อมูล',s.fullName+' · '+s.studentId+' — จะลบรายการและภาพตัวอย่างออกจากชีต แต่เก็บไฟล์เดิมใน Drive','ลบข้อมูล');if(password===null)return;const res=await rpc('deleteStudent',studentKey(s),password);await dialog(res.warning?'warning':'success','ลบข้อมูลแล้ว',res.warning||'ลบรายการออกจากทำเนียบเรียบร้อย');loadDashboard(dashPage);}catch(e){await dialog('error','ลบไม่สำเร็จ',e.message);}finally{dashBusy=false;}}
+
+function message(text, kind='') { $('status').textContent=text; $('status').className='status '+kind; }
+function dialog(icon,title,text) { if(window.Swal) return Swal.fire({icon,title,text,confirmButtonText:'ตกลง',confirmButtonColor:'#1659ad'}); alert(title+'\n'+text); return Promise.resolve(); }
+function updateControls(){
+  const student=role==='student',alumni=student&&!!own&&!!own.alumni,blocked=!authToken||busy||(!student&&role!=='admin')||(student&&!own);$('alumniFields').hidden=!alumni;$('workLearn').disabled=$('alumniPhone').disabled=!alumni||busy;$('profileFields').hidden=role!=='admin';for(let i=0;i<PROFILE_FIELDS.length;i++)$('profile'+i).disabled=busy||role!=='admin';
+  ['level','room','fullName','studentId'].forEach(id=>$(id).disabled=busy||student);$('studentForm').querySelector('.fields').hidden=student;
+  $('navCreate').disabled=$('navDashboard').disabled=$('navImport').disabled=$('navRollover').disabled=$('navAccounts').disabled=$('importBtn').disabled=busy;$('logoutBtn').disabled=busy||dashBusy;$('studentAccountBtn').disabled=busy||loading||dashBusy;$('cancelEdit').disabled=busy;
+  $('camera').disabled=$('cameraRear').disabled=true;$('gallery').disabled=blocked; for(const id of ['takeBtn','rearBtn','galleryBtn']) $(id).classList.toggle('off',blocked);
+  $('cropBtn').disabled=blocked||loading||!cropReady||!cropper;
+  $('editBtn').disabled=blocked||loading||!croppedBlob||!originalFile;
+  $('clearBtn').disabled=blocked||!originalFile;
+  $('uploadBtn').disabled=blocked||loading||(!croppedBlob&&((student&&!alumni)||!!originalFile));
+}
+function destroyCropper(){ if(cropper){cropper.destroy();cropper=null;} cropReady=false; }
+function releaseUrl(){ if(currentUrl){URL.revokeObjectURL(currentUrl);currentUrl=null;} }
+function setPhotoVisible(visible){$('photoBox').classList.remove('final');img.hidden=!visible;$('placeholder').hidden=visible;$('photoBox').classList.toggle('has-image',visible);}
+window.addEventListener('load', async ()=>{
+  try{ if(window.faceapi){await faceapi.nets.tinyFaceDetector.loadFromUri('https://justadudewhohacks.github.io/face-api.js/models');faceModelReady=true;} }catch(e){console.warn('Optional face detection unavailable',e);}
+});
+// Native file inputs occupy the entire visible control. No simulated click or camera stream.
+for(const input of [$('camera'),$('cameraRear'),$('gallery')]) input.addEventListener('change',e=>{
+  const file=e.target.files&&e.target.files[0];e.target.value='';
+  if(file&&!busy&&!e.target.disabled)selectPhoto(file);
+});
+function updateFileName(){const id=$('studentId').value;$('fileNameHint').textContent=/^\d{5}$/.test(id)?'ptn'+id+'.jpg':'ptnXXXXX.jpg';}
+$('studentId').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[^0-9]/g,'').slice(0,5);updateFileName();});
+async function selectPhoto(file){
+  if(file.type&&!file.type.startsWith('image/')&&!/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name||'')){await dialog('warning','ไฟล์ไม่ถูกต้อง','กรุณาเลือกไฟล์รูปภาพ');return;}
+  if(file.size>25*1024*1024){await dialog('warning','ไฟล์มีขนาดใหญ่','กรุณาเลือกรูปไม่เกิน 25 MB');return;}
+  originalFile=file;savedCropData=null;await openCrop(file,true);
+}
+function loadImage(element,url){return new Promise((resolve,reject)=>{
+  let timer;const finish=(err)=>{clearTimeout(timer);element.removeEventListener('load',ok);element.removeEventListener('error',bad);err?reject(err):resolve();};const ok=()=>finish();const bad=()=>finish(new Error('เปิดไฟล์ภาพไม่ได้ กรุณาเลือก JPEG หรือ PNG (iPhone: ตั้งกล้องเป็น Most Compatible)'));
+  element.addEventListener('load',ok);element.addEventListener('error',bad);timer=setTimeout(()=>finish(new Error('เปิดภาพนานเกินไป กรุณาเลือกรูปที่มีขนาดเล็กลง')),20000);element.src=url;if(element.complete&&element.naturalWidth)ok();
+});}
+// Native, local canvas crop fallback when Cropper.js or its stylesheet cannot load.
+function nativeCropper(source,previous,face){
+  const canvas=document.createElement('canvas');canvas.width=300;canvas.height=400;canvas.className='native-preview';source.hidden=true;source.parentNode.appendChild(canvas);const controls=$('fallbackCrop');controls.hidden=false;
+  const z=$('cropZoom'),x=$('cropX'),y=$('cropY');const W=source.naturalWidth,H=source.naturalHeight,bh=Math.min(H,W*4/3),bw=bh*3/4;
+  z.value='1';x.value=y.value='50';
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  function rect(){const w=bw/Number(z.value),h=bh/Number(z.value);return {x:(W-w)*Number(x.value)/100,y:(H-h)*Number(y.value)/100,width:w,height:h};}
+  function draw(c){const r=rect(),ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(source,r.x,r.y,r.width,r.height,0,0,c.width,c.height);return c;}
+  function setData(r){z.value=String(clamp(bw/r.width,1,4));const d=rect();x.value=String(W-d.width>0?clamp(r.x/(W-d.width)*100,0,100):50);y.value=String(H-d.height>0?clamp(r.y/(H-d.height)*100,0,100):50);draw(canvas);}
+  [z,x,y].forEach(el=>el.oninput=()=>draw(canvas));if(previous)setData(previous);else if(face){const b=face.box,h=Math.min(Math.max(b.height*2.4,b.width*2.2*4/3),bh),w=h*3/4;setData({x:b.x+b.width/2-w/2,y:b.y+b.height/2-h*.39,width:w,height:h});}else draw(canvas);
+  return {getData:rect,setData,getCroppedCanvas(o){const c=document.createElement('canvas');c.width=o.width;c.height=o.height;return draw(c);},destroy(){[z,x,y].forEach(el=>el.oninput=null);controls.hidden=true;canvas.remove();source.hidden=false;}};
+}
+async function openCrop(file,detect){
+  const token=++generation;loading=true;croppedBlob=null;destroyCropper();releaseUrl();setPhotoVisible(true);updateControls();message('กำลังเตรียมภาพ...');
+  try{
+    currentUrl=URL.createObjectURL(file);await loadImage(img,currentUrl);if(token!==generation)return;
+    let face=null;
+    if(detect&&faceModelReady){
+      try{face=await Promise.race([faceapi.detectSingleFace(img,new faceapi.TinyFaceDetectorOptions()),new Promise(resolve=>setTimeout(()=>resolve(null),2200))]);}catch(e){console.warn(e);}
+    }
+    if(token!==generation)return;
+    if(!window.Cropper){cropper=nativeCropper(img,!detect?savedCropData:null,face);cropReady=true;loading=false;updateControls();message('โหมด Crop สำรอง · ปรับซูมและตำแหน่ง แล้วกด Crop ภาพ');return;}
+    try{cropper=new Cropper(img,{aspectRatio:3/4,viewMode:1,autoCropArea:0.88,dragMode:'move',movable:true,zoomable:true,cropBoxResizable:true,background:false,ready(){
+      if(token!==generation||!cropper)return;
+      if(savedCropData&&!detect){cropper.setData(savedCropData);}
+      else if(face){const b=face.box;const h=Math.min(Math.max(b.height*2.4,b.width*2.2*4/3),img.naturalHeight,img.naturalWidth*4/3),w=h*3/4;const x=Math.max(0,Math.min(img.naturalWidth-w,b.x+b.width/2-w/2));const y=Math.max(0,Math.min(img.naturalHeight-h,b.y+b.height/2-h*0.39));cropper.setData({x,y,width:w,height:h});}
+      cropReady=true;loading=false;updateControls();message(face?'ตรวจพบใบหน้าแล้ว สามารถปรับกรอบได้':'ปรับตำแหน่งหรือซูมภาพ แล้วกด Crop ภาพ');
+    }});}catch(err){destroyCropper();cropper=nativeCropper(img,!detect?savedCropData:null,face);cropReady=true;loading=false;updateControls();message('โหมด Crop สำรอง · ปรับตำแหน่งแล้วกด Crop ภาพ');}
+  }catch(e){if(token!==generation)return;resetPhoto();renderExisting();message('เปิดภาพไม่สำเร็จ','error');await dialog('error','เปิดภาพไม่สำเร็จ',e.message||'กรุณาเลือกรูป JPEG หรือ PNG');}
+}
+$('cropBtn').onclick=()=>{
+  if(!cropper||!cropReady||busy||loading)return;
+  const token=generation;loading=true;updateControls();
+  try{
+    savedCropData=cropper.getData();const canvas=cropper.getCroppedCanvas({width:600,height:800,fillColor:'#fff',imageSmoothingEnabled:true,imageSmoothingQuality:'high'});
+    if(!canvas)throw new Error('ไม่สามารถสร้างภาพได้');
+    const done=async blob=>{
+      if(token!==generation)return;
+      if(!blob){loading=false;updateControls();await dialog('error','Crop ไม่สำเร็จ','กรุณาลองใหม่');return;}
+      croppedBlob=blob;destroyCropper();releaseUrl();currentUrl=URL.createObjectURL(blob);img.src=currentUrl;setPhotoVisible(true);$('photoBox').classList.add('final');loading=false;updateControls();message('✓ Crop สำเร็จ · 600 × 800 px','ok');
+    };if(canvas.toBlob)canvas.toBlob(done,'image/jpeg',0.92);else{const bytes=atob(canvas.toDataURL('image/jpeg',0.92).split(',')[1]);const array=new Uint8Array(bytes.length);for(let i=0;i<bytes.length;i++)array[i]=bytes.charCodeAt(i);done(new Blob([array],{type:'image/jpeg'}));}
+  }catch(e){loading=false;updateControls();dialog('error','Crop ไม่สำเร็จ',e.message);}
+};
+$('editBtn').onclick=()=>{if(originalFile&&!busy)openCrop(originalFile,false);};
+$('clearBtn').onclick=()=>{if(!busy){resetPhoto();renderExisting();}};
+function resetPhoto(){generation++;destroyCropper();releaseUrl();img.removeAttribute('src');setPhotoVisible(false);originalFile=null;croppedBlob=null;savedCropData=null;loading=false;$('camera').value=$('cameraRear').value=$('gallery').value='';message('ถ่ายภาพหรือเลือกรูปก่อนเริ่ม');updateControls();}
+function readBase64(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('ไม่สามารถอ่านไฟล์ภาพได้'));reader.readAsDataURL(blob);});}
+form.addEventListener('submit',async e=>{
+  e.preventDefault();if(busy||loading||!['student','admin'].includes(role))return;
+  if(!croppedBlob&&((role==='student'&&!(own&&own.alumni))||originalFile)){await dialog('warning','ยังไม่ได้ Crop ภาพ','กรุณาถ่ายภาพและ Crop ให้เรียบร้อย');return;}
+  const data=role==='student'?own:{room:$('room').value,fullName:$('fullName').value.trim(),studentId:$('studentId').value,profile:readProfile()};if(!data||!authToken)return;
+  if(!/^ม\.[1-6]\/[1-3]$/.test(data.room)||!data.fullName||/^[=+\-@]/.test(data.fullName)||!/^\d{5}$/.test(data.studentId)){await dialog('warning','ข้อมูลไม่ครบถ้วน','กรุณาตรวจสอบชั้นเรียน ชื่อ-นามสกุล และเลขประจำตัว 5 หลัก');return;}
+  busy=true;updateControls();
+  try{
+    const wasEditing=!!editing;
+    const password=wasEditing?await requestCrudPassword('ยืนยันการแก้ไขข้อมูล','กรุณากรอกรหัสผ่านก่อนบันทึกการแก้ไขหรือเปลี่ยนภาพ','บันทึกการแก้ไข'):null;
+    if(wasEditing&&password===null)return;
+    message('กำลังบันทึกภาพและข้อมูล...');
+  if(window.Swal)Swal.fire({title:'กำลังบันทึกข้อมูล',text:'กำลังส่งภาพไปยัง Google Drive และ Google Sheets',allowOutsideClick:false,allowEscapeKey:false,showConfirmButton:false,didOpen:()=>Swal.showLoading()});
+    const base64=croppedBlob?await readBase64(croppedBlob):null;const res=role==='student'?(own.alumni?await rpc('saveAlumniProfile',{workLearn:$('workLearn').value.trim(),phone:$('alumniPhone').value.trim()},base64):await rpc('saveOwnPhoto',base64)):wasEditing?await rpc('updateStudent',studentKey(editing),data,base64,password):await rpc('createStudent',base64,data);
+    if(!res||!res.success)throw new Error(res&&res.message||'ระบบไม่สามารถบันทึกข้อมูลได้');
+    await dialog(res.warning?'warning':'success','บันทึกสำเร็จ!',`${data.fullName} · ${data.room}\nเลขประจำตัว ${data.studentId}\n${base64&&res.fileName?'ชื่อไฟล์ '+res.fileName+'\n':''}บันทึกลงชีต ${data.alumni?'old-'+data.graduationYear:data.room.replace('/','-')} แล้ว${res.warning?'\n'+res.warning:''}`);
+    if(role==='student'){own=res.student;resetPhoto();if(own.alumni){$('workLearn').value=own.workLearn;$('alumniPhone').value=own.phone;message('✓ บันทึกข้อมูลศิษย์เก่าสำเร็จ','ok');loadOwnPhoto();}else{message('✓ บันทึกภาพสำเร็จ','ok');}showPage('dashboard');await loadOwnDashboard(false);return;}
+    resetEditor();if(wasEditing){$('dashLevel').value=Number(data.room[2])<=3?'lower':'upper';fillRooms($('dashLevel').value,$('dashRoom'),false,data.room);$('search').value='';showPage('dashboard');loadDashboard(1);}else{$('level').value=Number(data.room[2])<=3?'lower':'upper';fillRooms($('level').value,$('room'),true,data.room);message('✓ บันทึกสำเร็จ พร้อมเพิ่มนักเรียนคนถัดไป','ok');}
+  }catch(e){message('บันทึกไม่สำเร็จ กรุณาตรวจสอบแล้วลองใหม่','error');await dialog('error','บันทึกไม่สำเร็จ',e.message||String(e));}
+  finally{busy=false;updateControls();}
+});
+async function refreshGuest(){try{const r=await rpc('getGuestTotal');$('guestTotal').textContent=Number(r.total).toLocaleString('th-TH');}catch(e){$('guestTotal').textContent='—';}}
+// Direct LH3 display first; authenticated Drive fallback only if direct image cannot load.
+function safeLh3(value){try{const u=new URL(value);return u.protocol==='https:'&&u.hostname==='lh3.googleusercontent.com'&&!u.username&&!u.password&&!u.port?u.href:'';}catch(e){return '';}}
+function probePhoto(url){return new Promise(resolve=>{if(!url){resolve(false);return;}const image=new Image();image.referrerPolicy='no-referrer';let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);image.onload=image.onerror=null;resolve(ok);};const timer=setTimeout(()=>finish(false),7000);image.onload=()=>finish(true);image.onerror=()=>finish(false);image.src=url;});}
+async function resolvePhoto(lh3,fallback,current=()=>true){const direct=safeLh3(lh3);if(direct&&await probePhoto(direct))return current()?direct:null;return current()?await fallback():null;}
+async function mountRecordPhoto(target,lh3,fallback,current){try{const url=await resolvePhoto(lh3,fallback,current);if(!current())return;if(!url){target.textContent='ยังไม่มีภาพ';return;}const el=document.createElement('img');el.alt='ภาพนักเรียน';el.referrerPolicy='no-referrer';el.onerror=()=>{if(current())target.textContent='ไม่สามารถโหลดภาพ';};el.src=url;target.replaceChildren(el);}catch(e){if(current())target.textContent='ไม่สามารถโหลดภาพ';}}
+async function loadOwnPhoto(){if(!own||(!own.hasPhoto&&!own.lh3Url))return;const epoch=authEpoch,g=generation;try{const url=await resolvePhoto(own.lh3Url,()=>rpc('getOwnStudentPhoto'),()=>epoch===authEpoch&&g===generation&&role==='student');if(epoch!==authEpoch||g!==generation||originalFile||!own)return;if(url){img.referrerPolicy='no-referrer';img.src=url;setPhotoVisible(true);$('photoBox').classList.add('final');}}catch(e){if(epoch===authEpoch&&g===generation)message('โหลดภาพเดิมไม่ได้','error');}}
+let ownGeneration=0;
+function clearOwnProfile(){ownGeneration++;roomSelectionGeneration++;$('ownDashPhoto').textContent='ยังไม่มีภาพ';$('villageOwnName').textContent='';$('ownStudentId').textContent='';$('ownStatus').textContent='';$('openOwnEditor').disabled=true;}
+async function loadOwnDashboard(initial){
+  if(role!=='student'||!authToken)return;
+  const n=++ownGeneration,epoch=authEpoch,current=()=>n===ownGeneration&&epoch===authEpoch&&role==='student';
+  $('openOwnEditor').disabled=true;$('ownStatus').textContent='กำลังโหลดข้อมูล...';
+  try{
+    const st=await rpc('getOwnProfile');if(!current())return;own=st;
+    $('villageOwnName').textContent=st.fullName;$('ownStudentId').textContent='เลขประจำตัว '+st.studentId+' · '+st.room+(st.alumni?' · ศิษย์เก่าจบปี พ.ศ. '+st.graduationYear:'');
+    $('openOwnEditor').textContent=st.alumni?'ปรับปรุงข้อมูล / เปลี่ยนภาพ':st.hasPhoto?'เปลี่ยนภาพ':'เพิ่มภาพ';
+    $('roleLabel').textContent=st.alumni?'บัญชีศิษย์เก่า · จบปี '+st.graduationYear:'บัญชีนักเรียน';$('studentAccountBtn').textContent=$('roleLabel').textContent;$('ownStatus').textContent='';$('openOwnEditor').disabled=false;
+    $('ownDashPhoto').textContent=st.hasPhoto?'กำลังโหลดภาพ…':'ยังไม่มีภาพ';
+    if(st.hasPhoto||st.lh3Url)mountRecordPhoto($('ownDashPhoto'),st.lh3Url,()=>rpc('getOwnStudentPhoto'),current);
+    $('dashboardPage').hidden=false;
+    if(initial||!$('dashRoom').value){const level=st.alumni?'alumni':Number(st.room[2])<=3?'lower':'upper';$('dashLevel').value=level;$('search').value='';await selectDirectoryLevel(level,st.alumni?'old-'+st.graduationYear:st.room);}
+    else await loadDashboard(dashPage);
+  }catch(e){if(current())$('ownStatus').textContent=e.message||'โหลดข้อมูลไม่สำเร็จ';}
+}
+$('openOwnEditor').onclick=()=>{if(role!=='student'||busy||!own)return;$('confirmTitle').textContent=own.alumni?'ต้องการปรับปรุงข้อมูลหรือเปลี่ยนภาพหรือไม่':'ต้องการเปลี่ยนภาพหรือไม่';showPage('confirm');};
+$('backVillage').onclick=async()=>{if(role!=='student'||busy||loading)return;if(originalFile&&!await confirmAction('กลับสู่ทำเนียบ?','ภาพที่ยังไม่บันทึกจะถูกยกเลิก','กลับสู่ทำเนียบ'))return;resetPhoto();showPage('dashboard');loadOwnDashboard(false);};
+let rolloverPlan=null;
+$('navRollover').onclick=async()=>{if(role!=='admin'||busy||dashBusy)return;if(!$('editorPage').hidden&&!await leaveEditor())return;resetEditor();showPage('rollover');};
+$('gradYear').oninput=()=>{rolloverPlan=null;$('doRollover').disabled=true;$('rolloverCounts').replaceChildren();};
+$('previewRollover').onclick=async()=>{if(role!=='admin'||busy||dashBusy)return;dashBusy=true;$('previewRollover').disabled=true;$('doRollover').disabled=true;rolloverPlan=null;$('rolloverCounts').replaceChildren();try{const year=$('gradYear').value.trim(),p=await rpc('previewRollover',year);if($('gradYear').value.trim()!==year)return;rolloverPlan=p;const lines=document.createElement('p');lines.textContent='เลื่อนชั้น '+p.promoted+' คน · จบ ม.6 '+p.graduated+' คน · สร้าง old-'+p.year;$('rolloverCounts').append(lines);for(const x of p.counts){const d=document.createElement('div');d.textContent=x.room+' : '+x.count+' คน';$('rolloverCounts').append(d);}$('rolloverStatus').textContent='ตรวจสอบเรียบร้อย';$('doRollover').disabled=false;}catch(e){$('rolloverStatus').textContent=e.message;}finally{dashBusy=false;$('previewRollover').disabled=false;}};
+$('doRollover').onclick=async()=>{if(role!=='admin'||busy||dashBusy||!rolloverPlan)return;const year=rolloverPlan.year;if(!await confirmAction('ยืนยันเลื่อนชั้น '+year,'สำรองข้อมูลแล้วหรือไม่? ระบบจะย้ายห้องทั้งหมดและรวมผู้จบ ม.6 ไป old-'+year,'ดำเนินการ'))return;const phrase=prompt('พิมพ์ เลื่อนชั้น '+year+' เพื่อยืนยัน');if(phrase!=='เลื่อนชั้น '+year)return;const pin=await requestCrudPassword('ยืนยันรหัสผู้ดูแล','เลื่อนชั้นประจำปี '+year,'เลื่อนชั้น');if(pin===null)return;busy=true;updateControls();$('doRollover').disabled=true;$('previewRollover').disabled=true;$('gradYear').disabled=true;$('rolloverStatus').textContent='กำลังเลื่อนชั้น กรุณาอย่าปิดหน้าเว็บ';try{const r=await rpc('promoteSchoolYear',year,pin,phrase);rolloverPlan=null;$('rolloverCounts').replaceChildren();$('rolloverStatus').textContent='สำเร็จ '+r.archive;$('onlyM1').checked=true;$('importLevel').value='lower';fillRooms('lower',$('importRoom'),false,'ม.1/1');await dialog(r.thumbnailWarnings?'warning':'success','เลื่อนชั้นสำเร็จ','เลื่อน '+r.promoted+' คน · จบ '+r.graduated+' คน'+(r.thumbnailWarnings?' · ภาพตัวอย่างที่สร้างไม่สำเร็จ '+r.thumbnailWarnings+' รูป (File ID เดิมยังอยู่)':''));showPage('import');refreshGuest();}catch(e){$('rolloverStatus').textContent=e.message;await dialog('error','เลื่อนชั้นไม่สำเร็จ',e.message);}finally{busy=false;rolloverPlan=null;$('previewRollover').disabled=false;$('gradYear').disabled=false;updateControls();}};
+updateControls();
+refreshGuest();
+window.ptnReady=true;
+$('loginBtn').disabled=false;
+$('accessMessage').textContent='';
+if (!window.PTN_API.configured()) {
+  $('loginBtn').disabled=true;
+  $('accessMessage').textContent='ยังไม่ได้ตั้ง URL ของ GAS API ใน config.js';
+}
+})();

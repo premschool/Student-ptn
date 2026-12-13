@@ -1,0 +1,107 @@
+
+    *{box-sizing:border-box} body{margin:0;background:#edf2f8;color:#172c44;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;line-height:1.5} .wrap{max-width:570px;margin:auto;padding:20px 14px 32px} .head{padding:4px 4px 18px;display:flex;gap:13px;align-items:center} .logo{width:54px;height:54px;object-fit:contain} h1{font-size:23px;margin:0} .sub{margin:2px 0 0;color:#52667d;font-size:14px}.panel{background:white;border:1px solid #dce5ef;border-radius:20px;box-shadow:0 8px 28px #183b5c0e;padding:19px}.buttons{display:flex;gap:9px;flex-wrap:wrap}button{border:0;border-radius:11px;padding:12px 15px;font:inherit;font-weight:650;cursor:pointer;min-height:46px;background:#e7edf5;color:#1b3d61}button:disabled{opacity:.45;cursor:not-allowed}.primary{background:#1659ad;color:white}.save{background:#087b65;color:white;width:100%;margin-top:20px;font-size:17px}.buttons button{flex:1}.photo{width:min(100%,340px);margin:16px auto 10px;min-height:230px;display:flex;align-items:center;justify-content:center;flex-direction:column;background:#f3f6fa;border:1px dashed #a7bbd1;border-radius:14px;overflow:hidden}.photo.has-image{display:block;border-style:solid;min-height:0}.photo img{display:block;max-width:100%;width:100%}.placeholder{text-align:center;color:#62788f;padding:20px}.placeholder svg{display:block;margin:0 auto 10px;color:#9cb1c6}.photo [hidden], [hidden]{display:none!important}.crop-tools{justify-content:center;margin:10px 0}.crop-tools button{flex:1;font-size:14px;padding:9px}.status{min-height:22px;font-size:13px;text-align:center;color:#52667d;margin:8px 0 15px}.status.ok{color:#087b65}.status.error{color:#ad2727}.fields{border-top:1px solid #e3eaf2;padding-top:16px}.fields h2{font-size:18px;margin:0 0 14px}.field{margin:0 0 15px}label{display:block;font-size:14px;font-weight:650;margin-bottom:6px}input,select{font:inherit;width:100%;min-height:46px;border:1px solid #b9c9da;border-radius:10px;background:white;color:#172c44;padding:10px 12px}input:focus,select:focus{outline:2px solid #a4c8ff;border-color:#1659ad}small{display:block;color:#62788f;font-size:12px;margin-top:5px}.foot{text-align:center;color:#66798c;font-size:12px;margin:18px 0 0}.req{color:#ad2727} @media(max-width:400px){.wrap{padding:12px 10px}.panel{padding:14px}h1{font-size:20px}.buttons button{padding:11px 8px}}
+  
+    .wrap{max-width:1180px}.head{max-width:1180px}.nav{display:flex;gap:8px;margin:0 0 18px}.nav button{flex:1}.nav button.active{background:#17365d;color:white}.editor{max-width:600px;margin:auto}.photo:not(.has-image){aspect-ratio:3/4;width:min(100%,240px);min-height:0}.photo.has-image{max-width:340px}.photo.final img{aspect-ratio:3/4;object-fit:contain}.dashboard h2{margin:0;font-size:22px}.toolbar{display:grid;grid-template-columns:1fr 1fr 2fr auto;gap:10px;align-items:end;margin:20px 0}.toolbar .field{margin:0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}.stat{background:#f2f6fb;border:1px solid #dce5ef;border-radius:12px;padding:12px}.stat strong{font-size:24px;display:block;color:#17365d}.stat small{color:#52667d}.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.student{overflow:hidden;border:1px solid #dce5ef;border-radius:13px;background:white;display:flex;flex-direction:column}.student-photo{aspect-ratio:3/4;background:#e8eff7;display:grid;place-items:center;color:#62788f;overflow:hidden;font-size:13px}.student-photo img{width:100%;height:100%;object-fit:contain;display:block}.student-info{padding:12px;flex:1;overflow-wrap:anywhere}.student-name{font-size:16px;font-weight:700;margin:0 0 4px}.student-id{color:#52667d;font-size:13px;margin:0 0 10px}.student-actions{display:flex;gap:6px;flex-wrap:wrap}.student-actions button{flex:1;min-height:34px;padding:7px;font-size:13px}.danger{background:#fbe8e8;color:#a32626}.pagebar{display:flex;justify-content:center;align-items:center;gap:12px;margin:18px 0 0}.pagebar button{min-height:38px;padding:6px 14px}.empty{text-align:center;color:#52667d;padding:30px 0}.editBanner{background:#e9f2ff;border:1px solid #bdd7fb;border-radius:12px;padding:12px;margin-bottom:14px}.editBanner button{margin-top:8px;width:100%}.foot{text-align:center}.errorText{color:#a32626}.photo .placeholder{width:100%}.toolbar input{min-width:0}@media(max-width:850px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.toolbar{grid-template-columns:1fr 1fr}.toolbar .search{grid-column:1/2}}@media(max-width:540px){.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.student-info{padding:8px}.student-name{font-size:14px}.stats{gap:5px}.stat{padding:8px}.stat strong{font-size:19px}.stat small{font-size:11px}.dashboard{padding:12px}.toolbar{gap:8px}.nav button{font-size:14px}.student-actions button{font-size:12px}.pagebar{gap:8px}}
+
+    .file-choice{position:relative;flex:1;min-width:0;min-height:48px;display:flex;align-items:center;justify-content:center;text-align:center;border-radius:11px;padding:12px 8px;margin:0;background:#e7edf5;color:#1b3d61;font-size:15px;overflow:hidden;cursor:pointer}.file-choice.primary{background:#1659ad;color:white}.file-choice input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer;z-index:1}.file-choice:focus-within{outline:2px solid #1659ad;outline-offset:2px}.file-choice.off{opacity:.45}.fallback-crop{margin:12px 0}.fallback-crop input{padding:0;min-height:32px;width:100%}.fallback-crop label{margin:6px 0 0}.native-modal{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:#0008;padding:14px;overflow:auto}.native-modal form{background:white;border-radius:16px;padding:20px;width:100%;max-width:420px;max-height:95vh;overflow:auto;box-shadow:0 10px 40px #0004}.native-modal h2{margin:0;font-size:20px}.native-modal p{overflow-wrap:anywhere}.native-modal .buttons{margin-top:16px}.mobile-help{margin:0 0 12px;font-size:13px;color:#52667d}.mobile-help summary{cursor:pointer}.mobile-help p{margin:5px 0}input,select{font-size:16px}button,.file-choice{-webkit-tap-highlight-color:transparent;touch-action:manipulation}.toolbar>*{min-width:0}.nav button{min-width:0;overflow-wrap:anywhere}body{overflow-wrap:anywhere}.photo.has-image{width:100%;max-width:340px}.photo img{max-height:65vh;object-fit:contain}.photo.final img{max-height:none}.native-preview{display:block;width:100%;height:auto;max-height:65vh;object-fit:contain}.fallback-crop input[type=range]{touch-action:pan-y}.student-photo img{max-height:none}.student-actions button{min-height:44px}@media(max-width:360px){.wrap{padding:8px}.panel{padding:10px}.nav button{padding:8px 5px}.toolbar{grid-template-columns:1fr}.toolbar .search{grid-column:auto}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.student-actions{flex-direction:column}.crop-tools button{font-size:12px;padding:8px 4px}.file-choice{font-size:14px}}
+    .capture-options .file-choice{min-height:54px;flex-basis:0}.capture-options .file-choice input{padding:0;min-height:100%;pointer-events:auto;clip-path:none;-webkit-appearance:none;appearance:none}.capture-options .file-choice.off{cursor:not-allowed}.capture-options .file-choice input:disabled{cursor:not-allowed}
+    @media(max-width:400px){.capture-options{gap:6px}.capture-options .file-choice{font-size:13px;padding:8px 3px}}
+  
+
+.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.profile-grid .field{margin:0}.student-actions{flex-wrap:wrap}.student-actions button{flex:1;min-width:60px}.nav{flex-wrap:wrap} #detailModal{position:fixed;inset:0;background:#142b4780;z-index:10000;display:flex;align-items:center;justify-content:center;padding:12px} #detailModal .panel{max-width:600px;width:100%;max-height:90vh;overflow:auto} #detailValues,#detailExtraValues{display:grid;grid-template-columns:minmax(110px,1fr) 2fr;gap:8px;overflow-wrap:anywhere} #detailValues dt,#detailExtraValues dt{color:#52667d} #detailValues dd,#detailExtraValues dd{margin:0} #detailExtra{margin:12px 0 16px;border-top:1px solid #e3eaf2;padding-top:10px} #detailExtra summary{cursor:pointer;color:#52667d;font-size:14px} @media(max-width:480px){.profile-grid{grid-template-columns:1fr}.nav button{font-size:13px}}
+
+/* Google Sites: no duplicate branding header. */
+.wrap{padding-top:8px}
+@media(max-width:400px){.wrap{padding-top:6px}}
+
+
+
+.village-top{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.village-avatar{width:96px;aspect-ratio:3/4;border-radius:10px;background:#e8eff7;display:grid;place-items:center;overflow:hidden;color:#52667d;font-size:12px;text-align:center}.village-avatar img{width:100%;height:100%;object-fit:cover}.village-summary{flex:1;min-width:0}.village-summary h2{margin-top:0}.village-summary p{overflow-wrap:anywhere}
+
+
+
+
+
+#ownPage .village-top{flex-wrap:nowrap;gap:12px}
+#ownPage .village-avatar{flex:0 0 96px}
+#dashboardPage .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+#dashboardPage .stat{min-width:0}
+#dashboardPage .stat strong{font-variant-numeric:tabular-nums}
+#countStatus{margin:-8px 0 12px;color:#a32626;font-size:12px}
+#countStatus:empty{display:none}
+@media(max-width:680px){#dashboardPage .stats{grid-template-columns:repeat(2,minmax(0,1fr))}#dashboardPage .stat{padding:10px}#ownPage .village-avatar{flex-basis:72px}#ownPage .village-top{gap:8px}#ownPage .village-summary h2{font-size:18px}}
+@media(max-width:360px){#ownPage .village-top{flex-wrap:wrap}}
+
+
+
+/* V6.5.9: mobile shell, accessible admin navigation and equal student controls. */
+.session-bar{margin-bottom:12px;align-items:center}
+#studentAccountBtn{flex:2;min-width:0}
+.nav-links{display:flex;flex:1;min-width:0;gap:8px;flex-wrap:wrap}
+.nav-links>button{flex:1;min-width:0}
+.nav .nav-toggle{display:none}
+@media(max-width:767px){
+
+  #sessionBar.student-session{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #sessionBar.student-session>button{width:100%;min-width:0;min-height:46px;font-size:14px;padding:10px 6px}
+  #adminNav[data-admin="true"]{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+  #adminNav[data-admin="true"] .nav-toggle{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;background:#17365d;color:white}
+  #adminNav[data-admin="true"] .nav-links{display:none}
+  #adminNav[data-admin="true"].nav-open .nav-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #adminNav[data-admin="true"] .nav-links>button{width:100%;min-height:44px}
+  #adminNav[data-admin="true"] .nav-links>button:last-child{grid-column:1/-1}
+  #ownPage .village-top{flex-wrap:nowrap}
+  #ownPage .village-summary{flex:1;min-width:0}
+}
+
+
+
+/* V6.5.9: one natural document scroller; no nested fixed-height shell.
+   A cross-origin host iframe still controls its own visible rectangle. */
+@media (max-width:767px), (pointer:coarse) and (max-height:600px){
+  html{width:100%;height:auto;min-height:100%;overflow-x:hidden;overflow-y:auto;-webkit-text-size-adjust:100%;text-size-adjust:100%;background:#edf2f8;scroll-padding-top:8px;scroll-padding-bottom:20px}
+  body{width:100%;height:auto;min-height:100%;margin:0;overflow:visible;background:#edf2f8}
+  main.wrap{
+    width:100%;max-width:none;height:auto;min-height:100vh;min-height:100dvh;
+    margin:0;display:flex;flex-direction:column;
+    padding:8px 10px calc(12px + env(safe-area-inset-bottom,0px));
+    overflow:visible;
+  }
+  main.wrap > *{flex-shrink:0;min-width:0}
+  #accessPage{width:100%;max-width:600px;margin:0 auto;padding:16px;flex:0 0 auto;border-radius:14px}
+  #accessPage h2{margin:0 0 8px;font-size:clamp(21px,5.5vw,26px);line-height:1.25}
+  #accessPage .sub{margin:0 0 14px;font-size:14px;line-height:1.45}
+  #accessPage .field{margin:0 0 12px}
+  #accessPage label{margin-bottom:5px;font-size:14px}
+  #accessPage input{font-size:16px;min-height:44px;padding:9px 10px}
+  #loginBtn{margin-top:6px;min-height:46px}
+  #accessMessage{margin:8px 0;min-height:0;overflow-wrap:anywhere}
+  #accessMessage:empty{display:none}
+  #appContent:not([hidden]){flex:1 0 auto;min-width:0;width:100%;min-height:0}
+  main.wrap > .foot{margin-top:auto;padding-top:12px;line-height:1.5;flex:0 0 auto}
+  #detailModal .panel,.native-modal form{max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);overflow:auto;-webkit-overflow-scrolling:touch}
+  #fullPageTools:not([hidden]){display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:12px;padding:10px 0 0}
+  #fullPageLink{color:#1659ad;text-decoration:underline;text-underline-offset:3px}
+}
+@media(max-width:360px){#accessPage{padding:12px}main.wrap{padding-left:8px;padding-right:8px}}
+#fullPageTools{display:none}
+/* More specific mobile rule keeps the optional direct link visible on small screens. */
+
+
+
+/* V6.5.9: compact student account only; keep button touch targets. */
+#appContent.student-compact #openOwnEditor,
+#appContent.student-compact #refreshBtn {font-size:70%;}
+#appContent.student-compact #dashboardPage h2 {font-size:15.4px;}
+#appContent.student-compact #dashboardFilter {margin-top:12px;}
+
+
+
+/* V6.5.9: login heading at 80% of its previous size. */
+#accessPage h2{font-size:19.2px}
+@media (max-width:767px), (pointer:coarse) and (max-height:600px){
+  #accessPage h2{font-size:clamp(16.8px,4.4vw,20.8px)}
+}
+
+/* V7.0: the site itself is a top-level page, not an HtmlService iframe. */
+html{min-height:100%;background:#edf2f8} body{min-height:100vh;min-height:100dvh} main.wrap{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow:visible} main.wrap>.foot{margin-top:auto} #appContent:not([hidden]){flex:1 0 auto} [hidden]{display:none!important}
