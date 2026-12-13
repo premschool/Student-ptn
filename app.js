@@ -103,6 +103,7 @@ function syncSessionNavigation(){
   const student=role==='student';
   $('appContent').classList.toggle('student-compact',student);
   $('sessionBar').classList.toggle('student-session',student);
+  $('sessionBar').classList.toggle('admin-session',role==='admin');
   $('roleLabel').hidden=student;
   $('studentAccountBtn').hidden=!student;
   $('studentAccountBtn').textContent=$('roleLabel').textContent||'บัญชีนักเรียน';
@@ -363,28 +364,67 @@ $('testExternalPhoto').onclick=async()=>{
 async function resolvePhoto(lh3,fallback,current=()=>true){const direct=safeLh3(lh3);if(direct&&await probePhoto(direct))return current()?direct:null;return current()?await fallback():null;}
 async function mountRecordPhoto(target,lh3,fallback,current){try{let el=await loadDirectPhoto(safeLh3(lh3));if(!current())return;if(!el){const url=await fallback();if(!current())return;if(!url){target.textContent='ยังไม่มีภาพ';return;}el=document.createElement('img');el.referrerPolicy='no-referrer';el.onerror=()=>{if(current())target.textContent='ไม่สามารถโหลดภาพ';};el.src=url;}el.alt='ภาพนักเรียน';target.replaceChildren(el);}catch(e){if(current())target.textContent='ไม่สามารถโหลดภาพ';}}
 async function loadOwnPhoto(){if(!own||(!own.hasPhoto&&!own.lh3Url))return;const epoch=authEpoch,g=generation;try{const url=await resolvePhoto(own.lh3Url,()=>rpc('getOwnStudentPhoto'),()=>epoch===authEpoch&&g===generation&&role==='student');if(epoch!==authEpoch||g!==generation||originalFile||!own)return;if(url){img.referrerPolicy='no-referrer';img.src=url;setPhotoVisible(true);$('photoBox').classList.add('final');}}catch(e){if(epoch===authEpoch&&g===generation)message('โหลดภาพเดิมไม่ได้','error');}}
-let ownGeneration=0;
-function clearOwnProfile(){ownGeneration++;roomSelectionGeneration++;$('ownDashPhoto').textContent='ยังไม่มีภาพ';$('villageOwnName').textContent='';$('ownStudentId').textContent='';$('ownStudentRoom').textContent='';$('ownStatus').textContent='';$('openOwnEditor').disabled=true;}
+// Render the actual visible image (not a detached preflight image) and await its load.
+let ownGeneration=0, ownPhotoAttempt=0;
+function showOwnImage(target,url,current){return new Promise(resolve=>{
+  if(!url||!current()){resolve(false);return;}
+  const photo=document.createElement('img');photo.alt='ภาพโปรไฟล์นักเรียน';photo.referrerPolicy='no-referrer';photo.loading='eager';photo.decoding='async';
+  let settled=false;const finish=ok=>{if(settled)return;settled=true;clearTimeout(timer);photo.onload=photo.onerror=null;resolve(ok&&current());};
+  const timer=setTimeout(()=>finish(false),20000);
+  photo.onload=()=>finish(photo.naturalWidth>0);photo.onerror=()=>finish(false);
+  target.replaceChildren(photo);photo.src=url;
+  if(photo.complete&&photo.naturalWidth>0)finish(true);
+});}
+async function loadOwnProfileImage(st,current){
+  const attempt=++ownPhotoAttempt, valid=()=>current()&&attempt===ownPhotoAttempt;
+  const target=$('ownDashPhoto'),status=$('ownStatus'),retry=$('retryOwnPhoto');
+  const direct=safeLh3(st.lh3Url);retry.hidden=true;status.textContent='';target.textContent='กำลังโหลดภาพ…';
+  if(direct&&await showOwnImage(target,direct,valid))return;
+  if(!valid())return;
+  // Older deployments may omit the H URL from getOwnProfile. Look up only this
+  // student's exact ID in their own room/archive (never reuse another student's image).
+  if(!direct&&st.photoLinkState===undefined){
+    try{
+      const room=st.alumni?'old-'+st.graduationYear:st.room;
+      const data=await rpc('listStudents',room,String(st.studentId),1);
+      if(!valid())return;
+      const match=(data.students||[]).find(r=>String(r.studentId)===String(st.studentId)&&r.room===st.room);
+      const link=safeLh3(match&&match.lh3Url);
+      if(link){own.lh3Url=link;own.hasPhoto=true;if(await showOwnImage(target,link,valid))return;}
+    }catch(e){}
+  }
+  if(!valid())return;
+  target.textContent='กำลังโหลดภาพสำรอง…';
+  let fallbackError=false;
+  try{
+    const url=await rpc('getOwnStudentPhoto');if(!valid())return;
+    if(typeof url==='string'&&/^data:image\/(jpeg|png|gif|webp);base64,/i.test(url)&&await showOwnImage(target,url,valid))return;
+  }catch(e){fallbackError=true;}
+  if(!valid())return;
+  target.textContent='ยังไม่มีภาพโปรไฟล์';
+  status.textContent=(direct||safeLh3(own&&own.lh3Url))?'โหลดภาพจาก LH3 URL ไม่สำเร็จ และไม่มีภาพสำรองที่แสดงได้ กรุณาตรวจสิทธิ์หรือลิงก์ภาพ':st.photoLinkState==='invalid'?'คอลัมน์ H มีข้อมูลแต่ไม่พบ URL ภาพ HTTPS ที่ถูกต้อง':fallbackError?'โหลดภาพสำรองไม่สำเร็จ กรุณาลองอีกครั้ง':'ไม่พบลิงก์ภาพในคอลัมน์ H หรือภาพสำรอง กรุณาแจ้งผู้ดูแลระบบ';
+  retry.hidden=false;
+}
+function clearOwnProfile(){ownGeneration++;ownPhotoAttempt++;roomSelectionGeneration++;$('ownDashPhoto').textContent='ยังไม่มีภาพ';$('villageOwnName').textContent='';$('ownStudentId').textContent='';$('ownStudentRoom').textContent='';$('ownStatus').textContent='';$('retryOwnPhoto').hidden=true;$('openOwnEditor').disabled=true;}
 async function loadOwnDashboard(initial){
   if(role!=='student'||!authToken)return;
   const n=++ownGeneration,epoch=authEpoch,current=()=>n===ownGeneration&&epoch===authEpoch&&role==='student';
-  $('openOwnEditor').disabled=true;$('ownStatus').textContent='กำลังโหลดข้อมูล...';
+  $('openOwnEditor').disabled=true;$('retryOwnPhoto').hidden=true;$('ownStatus').textContent='กำลังโหลดข้อมูล...';
   try{
     const st=await rpc('getOwnProfile');if(!current())return;own=st;
     $('villageOwnName').textContent=st.fullName;
     $('ownStudentId').textContent='เลขประจำตัว '+st.studentId;
     $('ownStudentRoom').textContent='ชั้นเรียน '+st.room+(st.alumni?' · ศิษย์เก่าจบปี พ.ศ. '+st.graduationYear:'');
-    // H (LH3 URL) is the preferred source even when no Drive File ID exists.
-    const directPhoto=safeLh3(st.lh3Url), hasPhoto=!!directPhoto||!!st.hasPhoto;
+    const hasPhoto=!!safeLh3(st.lh3Url)||!!st.hasPhoto;
     $('openOwnEditor').textContent=st.alumni?'ปรับปรุงข้อมูล / เปลี่ยนภาพ':hasPhoto?'เปลี่ยนภาพ':'เพิ่มภาพ';
     $('roleLabel').textContent=st.alumni?'บัญชีศิษย์เก่า · จบปี '+st.graduationYear:'บัญชีนักเรียน';$('studentAccountBtn').textContent=$('roleLabel').textContent;$('ownStatus').textContent='';$('openOwnEditor').disabled=false;
-    $('ownDashPhoto').textContent=hasPhoto?'กำลังโหลดภาพ…':'ยังไม่มีภาพ';
-    if(hasPhoto)mountRecordPhoto($('ownDashPhoto'),directPhoto,()=>rpc('getOwnStudentPhoto'),current);
+    loadOwnProfileImage(st,current);
     $('dashboardPage').hidden=false;
     if(initial||!$('dashRoom').value){const level=st.alumni?'alumni':Number(st.room[2])<=3?'lower':'upper';$('dashLevel').value=level;$('search').value='';await selectDirectoryLevel(level,st.alumni?'old-'+st.graduationYear:st.room);}
     else await loadDashboard(dashPage);
-  }catch(e){if(current())$('ownStatus').textContent=e.message||'โหลดข้อมูลไม่สำเร็จ';}
+  }catch(e){if(current()){$('ownStatus').textContent=e.message||'โหลดข้อมูลไม่สำเร็จ';$('retryOwnPhoto').hidden=false;}}
 }
+$('retryOwnPhoto').onclick=()=>{if(role==='student'&&!busy)loadOwnDashboard(false);};
 $('openOwnEditor').onclick=()=>{if(role!=='student'||busy||!own)return;$('confirmTitle').textContent=own.alumni?'ต้องการปรับปรุงข้อมูลหรือเปลี่ยนภาพหรือไม่':'ต้องการเปลี่ยนภาพหรือไม่';showPage('confirm');};
 $('backVillage').onclick=async()=>{if(role!=='student'||busy||loading)return;if(originalFile&&!await confirmAction('กลับสู่ทำเนียบ?','ภาพที่ยังไม่บันทึกจะถูกยกเลิก','กลับสู่ทำเนียบ'))return;resetPhoto();showPage('dashboard');loadOwnDashboard(false);};
 let rolloverPlan=null;

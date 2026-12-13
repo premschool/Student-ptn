@@ -1,4 +1,4 @@
-/* PTN V7.0.4: student self-profile only; original styles.css remains unchanged. */
+/* PTN V7.0.5: student self-profile only; original styles.css remains unchanged. */
 #ownPage .village-top { gap: 14px; align-items: center; flex-wrap: nowrap; }
 #ownPage .village-avatar {
   flex: 0 0 144px; width: 144px; height: 192px; aspect-ratio: 3 / 4;
@@ -26,3 +26,6 @@
   #ownPage .village-avatar { flex-basis:104px; width:104px; height:calc(104px * 4 / 3); }
   #ownPage .village-top { gap:8px; }
 }
+
+#ownPage #retryOwnPhoto { margin-top:6px; font-size:13px; }
+#ownPage #ownStatus { overflow-wrap:anywhere; }
