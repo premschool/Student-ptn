@@ -227,16 +227,17 @@ async function removeStudent(s){if(role!=='admin'||dashBusy||busy)return;dashBus
 
 function message(text, kind='') { $('status').textContent=text; $('status').className='status '+kind; }
 function dialog(icon,title,text) { if(window.Swal) return Swal.fire({icon,title,text,confirmButtonText:'ตกลง',confirmButtonColor:'#1659ad'}); alert(title+'\n'+text); return Promise.resolve(); }
+function directUrlChanged(){return role==='admin'&&!!editing&&$('externalPhotoUrl').value.trim()!==initialExternalPhotoUrl;}
 function updateControls(){
   const student=role==='student',alumni=student&&!!own&&!!own.alumni,blocked=!authToken||busy||(!student&&role!=='admin')||(student&&!own);$('alumniFields').hidden=!alumni;$('workLearn').disabled=$('alumniPhone').disabled=!alumni||busy;$('profileFields').hidden=role!=='admin';for(let i=0;i<PROFILE_FIELDS.length;i++)$('profile'+i).disabled=busy||role!=='admin';
-  const externalEdit=role==='admin'&&!!editing;$('externalPhotoField').hidden=!externalEdit;$('externalPhotoUrl').disabled=!externalEdit||busy;$('testExternalPhoto').disabled=!externalEdit||busy;
+  const externalEdit=role==='admin'&&!!editing;$('externalPhotoField').hidden=!externalEdit;$('externalPhotoUrl').disabled=!externalEdit||busy;$('testExternalPhoto').disabled=!externalEdit||busy;$('saveExternalPhoto').disabled=!externalEdit||busy||loading;
   ['level','room','fullName','studentId'].forEach(id=>$(id).disabled=busy||student);$('studentForm').querySelector('.fields').hidden=student;
   $('navCreate').disabled=$('navDashboard').disabled=$('navImport').disabled=$('navRollover').disabled=$('navAccounts').disabled=$('importBtn').disabled=busy;$('logoutBtn').disabled=busy||dashBusy;$('studentAccountBtn').disabled=busy||loading||dashBusy;$('cancelEdit').disabled=busy;
   $('camera').disabled=$('cameraRear').disabled=true;$('gallery').disabled=blocked; for(const id of ['takeBtn','rearBtn','galleryBtn']) $(id).classList.toggle('off',blocked);
   $('cropBtn').disabled=blocked||loading||!cropReady||!cropper;
   $('editBtn').disabled=blocked||loading||!croppedBlob||!originalFile;
   $('clearBtn').disabled=blocked||!originalFile;
-  $('uploadBtn').disabled=blocked||loading||(!croppedBlob&&((student&&!alumni)||!!originalFile));
+  $('uploadBtn').disabled=blocked||loading||(!directUrlChanged()&&!croppedBlob&&((student&&!alumni)||!!originalFile));
 }
 function destroyCropper(){ if(cropper){cropper.destroy();cropper=null;} cropReady=false; }
 function releaseUrl(){ if(currentUrl){URL.revokeObjectURL(currentUrl);currentUrl=null;} }
@@ -309,23 +310,24 @@ function resetPhoto(){generation++;destroyCropper();releaseUrl();img.removeAttri
 function readBase64(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('ไม่สามารถอ่านไฟล์ภาพได้'));reader.readAsDataURL(blob);});}
 form.addEventListener('submit',async e=>{
   e.preventDefault();if(busy||loading||!['student','admin'].includes(role))return;
-  if(!croppedBlob&&((role==='student'&&!(own&&own.alumni))||originalFile)){await dialog('warning','ยังไม่ได้ Crop ภาพ','กรุณาถ่ายภาพและ Crop ให้เรียบร้อย');return;}
+  const directOnly=role==='admin'&&!!editing&&(e.submitter===$('saveExternalPhoto')||directUrlChanged());
+  if(!directOnly&&!croppedBlob&&((role==='student'&&!(own&&own.alumni))||originalFile)){await dialog('warning','ยังไม่ได้ Crop ภาพ','กรุณาถ่ายภาพและ Crop ให้เรียบร้อย');return;}
   const data=role==='student'?own:{room:$('room').value,fullName:$('fullName').value.trim(),studentId:$('studentId').value,profile:readProfile()};if(!data||!authToken)return;
   if(!/^ม\.[1-6]\/[1-3]$/.test(data.room)||!data.fullName||/^[=+\-@]/.test(data.fullName)||!/^\d{5}$/.test(data.studentId)){await dialog('warning','ข้อมูลไม่ครบถ้วน','กรุณาตรวจสอบชั้นเรียน ชื่อ-นามสกุล และเลขประจำตัว 5 หลัก');return;}
   if(role==='admin'&&editing){
     const raw=$('externalPhotoUrl').value.trim();
     if(raw&&!safeLh3(raw)){await dialog('warning','ลิงก์รูปภาพไม่ถูกต้อง','กรุณาใช้ URL รูปภาพ HTTPS ที่ถูกต้อง ไม่มีชื่อผู้ใช้หรือรหัสผ่านใน URL');return;}
-    // Omit unchanged field: a new upload still generates its usual LH3 link.
-    if(raw!==initialExternalPhotoUrl)data.lh3Url=raw;
+    // Explicit direct save, or a changed URL, always wins over a selected local file.
+    if(directOnly)data.lh3Url=raw;
   }
   busy=true;updateControls();
   try{
     const wasEditing=!!editing;
     const password=wasEditing?await requestCrudPassword('ยืนยันการแก้ไขข้อมูล','กรุณากรอกรหัสผ่านก่อนบันทึกการแก้ไขหรือเปลี่ยนภาพ','บันทึกการแก้ไข'):null;
     if(wasEditing&&password===null)return;
-    message('กำลังบันทึกภาพและข้อมูล...');
-  if(window.Swal)Swal.fire({title:'กำลังบันทึกข้อมูล',text:'กำลังส่งภาพไปยัง Google Drive และ Google Sheets',allowOutsideClick:false,allowEscapeKey:false,showConfirmButton:false,didOpen:()=>Swal.showLoading()});
-    const base64=croppedBlob?await readBase64(croppedBlob):null;const res=role==='student'?(own.alumni?await rpc('saveAlumniProfile',{workLearn:$('workLearn').value.trim(),phone:$('alumniPhone').value.trim()},base64):await rpc('saveOwnPhoto',base64)):wasEditing?await rpc('updateStudent',studentKey(editing),data,base64,password):await rpc('createStudent',base64,data);
+    message(directOnly?'กำลังบันทึกลิงก์ลง Google Sheets...':'กำลังบันทึกภาพและข้อมูล...');
+  if(window.Swal)Swal.fire({title:'กำลังบันทึกข้อมูล',text:directOnly?'บันทึก URL โดยตรงลง Google Sheets เท่านั้น':'กำลังส่งข้อมูลไปยัง Google Sheets และภาพ (ถ้ามี) ไปยัง Google Drive',allowOutsideClick:false,allowEscapeKey:false,showConfirmButton:false,didOpen:()=>Swal.showLoading()});
+    const base64=!directOnly&&croppedBlob?await readBase64(croppedBlob):null;const res=role==='student'?(own.alumni?await rpc('saveAlumniProfile',{workLearn:$('workLearn').value.trim(),phone:$('alumniPhone').value.trim()},base64):await rpc('saveOwnPhoto',base64)):wasEditing?await rpc('updateStudent',studentKey(editing),data,base64,password):await rpc('createStudent',base64,data);
     if(!res||!res.success)throw new Error(res&&res.message||'ระบบไม่สามารถบันทึกข้อมูลได้');
     await dialog(res.warning?'warning':'success','บันทึกสำเร็จ!',`${data.fullName} · ${data.room}\nเลขประจำตัว ${data.studentId}\n${base64&&res.fileName?'ชื่อไฟล์ '+res.fileName+'\n':''}บันทึกลงชีต ${data.alumni?'old-'+data.graduationYear:data.room.replace('/','-')} แล้ว${res.warning?'\n'+res.warning:''}`);
     if(role==='student'){own=res.student;resetPhoto();if(own.alumni){$('workLearn').value=own.workLearn;$('alumniPhone').value=own.phone;message('✓ บันทึกข้อมูลศิษย์เก่าสำเร็จ','ok');loadOwnPhoto();}else{message('✓ บันทึกภาพสำเร็จ','ok');}showPage('dashboard');await loadOwnDashboard(false);return;}
@@ -347,7 +349,7 @@ function safeLh3(value){
 function loadDirectPhoto(url){return new Promise(resolve=>{if(!url){resolve(null);return;}const image=new Image();image.referrerPolicy='no-referrer';let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);image.onload=image.onerror=null;if(!ok)image.removeAttribute('src');resolve(ok?image:null);};const timer=setTimeout(()=>finish(false),7000);image.onload=()=>finish(true);image.onerror=()=>finish(false);image.src=url;});}
 async function probePhoto(url){return !!(await loadDirectPhoto(url));}
 // Test in the browser only; do not send the external URL to a server-side fetcher.
-$('externalPhotoUrl').addEventListener('input',()=>{externalPhotoTest++;$('externalPhotoStatus').textContent='';});
+$('externalPhotoUrl').addEventListener('input',()=>{externalPhotoTest++;$('externalPhotoStatus').textContent='';updateControls();});
 $('testExternalPhoto').onclick=async()=>{
   if(role!=='admin'||!editing||busy)return;
   const token=++externalPhotoTest,target=editing,url=safeLh3($('externalPhotoUrl').value),status=$('externalPhotoStatus');
