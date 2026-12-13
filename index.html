@@ -39,11 +39,32 @@
 #prefixPage .prefix-review{margin-top:14px}
 @media(max-width:767px){#prefixPage table{min-width:500px}#prefixPage .buttons>button{min-height:44px}}
 </style>
+<style>
+/* PTN V7.0.10 — admin navigation: two equal columns */
+#adminNav[data-admin="true"] #navLinks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+#adminNav[data-admin="true"] #navLinks > button {
+  grid-column: auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+}
+#adminNav[data-admin="true"] #navPrefix { grid-column: 1; }
+#adminNav[data-admin="true"] #navRollover { grid-column: 2; }
+@media (max-width: 767px) {
+  #adminNav[data-admin="true"]:not(.nav-open) #navLinks { display: none; }
+  #adminNav[data-admin="true"].nav-open #navLinks { display: grid; }
+}
+</style>
 </head>
 <body>
 <main class="wrap">
-  <section class="panel editor" id="accessPage"><h2>ยินต้อนรับสู่ PTN</h2><p class="sub"><strong>นักเรียนพิมพ์</strong>เลขประจำตัว 5 หลัก<br>รหัสผ่านที่ได้รับจากโรงเรียน</p>
-<form onsubmit="return false;" id="loginForm"><div class="field"><label for="loginUser">Username</label><input id="loginUser" required maxlength="64" autocomplete="username" autocapitalize="none" placeholder="รหัสนักเรียน / Username"></div><div class="field"><label for="loginPass">Password</label><input id="loginPass" type="password" required maxlength="128" autocomplete="current-password"></div><button id="loginBtn" type="button" class="save" disabled>เข้าสู่ระบบ</button><p id="accessMessage" class="status" role="status" aria-live="polite">กำลังเตรียมระบบ V7.0.9… หากข้อความนี้ไม่หาย กรุณารีเฟรชหน้า GitHub Pages</p></form><noscript><p>กรุณาเปิดใช้งาน JavaScript เพื่อเข้าสู่ระบบ</p></noscript></section>
+  <section class="panel editor" id="accessPage"><h2>ยินต้อนรับสู่ PTN</h2><p class="sub"><strong>นักเรียนพิมพ์</strong>เลขประจำตัว 5 หลัก / รหัสผ่าน คือ ptnรหัสประจำตัว 2 รอบ<br> เช่น รหัสนักเรียน 09908 -> password คือ ptn0990809908 </p>
+<form onsubmit="return false;" id="loginForm"><div class="field"><label for="loginUser">Username</label><input id="loginUser" required maxlength="64" autocomplete="username" autocapitalize="none" placeholder="รหัสนักเรียน / Username"></div><div class="field"><label for="loginPass">Password</label><input id="loginPass" type="password" required maxlength="128" autocomplete="current-password"></div><button id="loginBtn" type="button" class="save" disabled>เข้าสู่ระบบ</button><p id="accessMessage" class="status" role="status" aria-live="polite">กำลังเตรียมระบบ V7.0.10… หากข้อความนี้ไม่หาย กรุณารีเฟรชหน้า GitHub Pages</p></form><noscript><p>กรุณาเปิดใช้งาน JavaScript เพื่อเข้าสู่ระบบ</p></noscript></section>
 <div id="appContent" hidden>
 <div class="buttons session-bar" id="sessionBar"><strong id="roleLabel" style="flex:2"></strong><button id="studentAccountBtn" type="button" class="primary" hidden>บัญชีนักเรียน</button><button id="logoutBtn" type="button" title="ออกจากระบบ" aria-label="ออกจากระบบ"><span class="logout-label">ออกจากระบบ</span><svg class="logout-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 17l5-5-5-5M21 12H9"/><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/></svg></button></div>
 <button id="backVillage" type="button" hidden style="margin-bottom:12px">← กลับสู่ทำเนียบ</button><nav id="adminNav" class="nav" aria-label="เมนูหลัก"><button id="navToggle" type="button" class="nav-toggle" aria-expanded="false" aria-controls="navLinks" aria-label="เปิดเมนูผู้ดูแลระบบ"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>เมนูหลัก</span></button><div id="navLinks" class="nav-links"><button id="navCreate" class="active" type="button">เพิ่มนักเรียน</button><button id="navDashboard" type="button">ทำเนียบนักเรียน</button><button id="navImport" type="button">นำเข้ารายชื่อ</button><button id="navAccounts" type="button">บัญชีบุคลากร</button><button id="navPrefix" type="button" hidden>ปรับคำนำหน้า</button><button id="navRollover" type="button">เลื่อนชั้น</button></div></nav>
