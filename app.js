@@ -7,6 +7,14 @@ let cropper = null, croppedBlob = null, originalFile = null, currentUrl = null;
 let busy = false, loading = false, cropReady = false, generation = 0, faceModelReady = false;
 let savedCropData = null;
 let authToken=null,role=null,own=null,authEpoch=0;
+// Tab-scoped session: survives reload, never stores a password or a trusted client role.
+function sessionStorageKey(){return 'PTN.session.v1:'+location.pathname+':'+String(window.PTN_CONFIG?.API_URL||'').trim();}
+function validSessionToken(token){return typeof token==='string'&&/^[a-f0-9-]{72}$/i.test(token);}
+function readSavedSession(){try{const token=sessionStorage.getItem(sessionStorageKey());return validSessionToken(token)?token:null;}catch(_){return null;}}
+function saveSession(token){try{if(validSessionToken(token))sessionStorage.setItem(sessionStorageKey(),token);}catch(_){} }
+function forgetSession(){try{sessionStorage.removeItem(sessionStorageKey());}catch(_){} }
+function sessionRejected(error){return /กรุณาเข้าสู่ระบบใหม่/.test(String(error?.message||error||''));}
+
 const PROFILE_FIELDS=["คำนำหน้า", "ชื่อ", "นามสกุล", "วัน/เดือน/ปี เกิด", "เลขประชาชน", "เลขที่", "หมู่ที่", "ชื่อบ้าน", "ตำบล", "อำเภอ/เขต", "จังหวัด", "รหัสไปรษณีย์"];
 const CSV_HEADERS=["เลขประจำตัว", "คำนำหน้า", "ชื่อ", "นามสกุล", "วัน/เดือน/ปี เกิด", "เลขประชาชน", "ชั้นเรียน", "ห้องเรียน", "เลขที่", "หมู่ที่", "ชื่อบ้าน", "ตำบล", "อำเภอ/เขต", "จังหวัด", "รหัสไปรษณีย์"];
 function readProfile(){return Object.fromEntries(PROFILE_FIELDS.map((k,i)=>[k,$('profile'+i).value.trim()]));}
@@ -47,19 +55,16 @@ $('dashLevel').onchange=()=>{ $('search').value='';return selectDirectoryLevel($
 $('dashRoom').onchange=()=>loadDashboard(1);
 function rpc(method,...args){
   const payload=['login','getGuestTotal'].includes(method)?args:[authToken,...args];
-  return window.PTN_API.call(method,payload);
+  const token=authToken;
+  return window.PTN_API.call(method,payload).catch(error=>{
+    if(token&&token===authToken&&sessionRejected(error))forgetSession();
+    throw error;
+  });
 }
-// No native form navigation: button and Enter both call the same asynchronous handler.
-async function handleLogin(event) {
-  if(event) event.preventDefault();
-  if(!window.ptnReady || $('loginBtn').disabled || ! $('loginForm').reportValidity()) return;
-  $('loginBtn').disabled=true;
-  $('accessMessage').textContent='กำลังเข้าสู่ระบบ...';
-  let res;
-  try {
-    res=await rpc('login',$('loginUser').value.trim(),$('loginPass').value);
-    if(!res || typeof res.token!=='string' || !res.token || !['admin','director','staff','student'].includes(res.role)) throw new Error('ข้อมูลตอบกลับจากระบบ Login ไม่ถูกต้อง กรุณาตรวจสอบ Deployment');
+async function enterSession(res){
+  if(!res||!validSessionToken(res.token)||!['admin','director','staff','student'].includes(res.role))throw new Error('ข้อมูลตอบกลับจากระบบ Session ไม่ถูกต้อง');
     authToken=res.token; role=res.role; authEpoch++;
+    saveSession(authToken);
     // Initialize the next view before hiding Login; failures must remain visible.
     resetEditor();
     $('roleLabel').textContent=({admin:'ผู้ดูแลระบบ',director:'ผู้อำนวยการ (อ่านอย่างเดียว)',staff:'บุคลากร (อ่านอย่างเดียว)',student:'บัญชีนักเรียน'})[role];
@@ -72,9 +77,36 @@ async function handleLogin(event) {
     $('appContent').hidden=false;
     $('accessPage').hidden=true;
     refreshGuest();if(role==='student'){await loadOwnDashboard(true);}else{$('dashLevel').value='lower';$('search').value='';await selectDirectoryLevel('lower');}
+}
+async function restoreSession(){
+  const token=readSavedSession();if(!token)return;
+  $('loginBtn').disabled=true;
+  $('accessMessage').textContent='กำลังตรวจสอบการเข้าสู่ระบบเดิม...';
+  try{
+    const res=await window.PTN_API.call('resumeSession',[token]);
+    if(!res||!['admin','director','staff','student'].includes(res.role))throw new Error('ข้อมูล Session ไม่ถูกต้อง');
+    await enterSession({token,role:res.role});
+  }catch(error){
+    if(sessionRejected(error))forgetSession();
+    authEpoch++;dashGeneration++;countsGeneration++;authToken=null;role=null;own=null;
+    clearOwnProfile();$('appContent').hidden=true;$('accessPage').hidden=false;
+    $('accessMessage').textContent=sessionRejected(error)?'หมดอายุหรือบัญชีถูกเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่':('คืนสถานะไม่สำเร็จ: '+(error.message||error)+' · รีเฟรชเพื่อลองอีกครั้ง หรือเข้าสู่ระบบใหม่');
+  }finally{$('loginBtn').disabled=false;}
+}
+// No native form navigation: button and Enter both call the same asynchronous handler.
+async function handleLogin(event) {
+  if(event) event.preventDefault();
+  if(!window.ptnReady || $('loginBtn').disabled || ! $('loginForm').reportValidity()) return;
+  $('loginBtn').disabled=true;
+  $('accessMessage').textContent='กำลังเข้าสู่ระบบ...';
+  let res;
+  try {
+    res=await rpc('login',$('loginUser').value.trim(),$('loginPass').value);
+    if(!res || typeof res.token!=='string' || !res.token || !['admin','director','staff','student'].includes(res.role)) throw new Error('ข้อมูลตอบกลับจากระบบ Login ไม่ถูกต้อง กรุณาตรวจสอบ Deployment');
+    await enterSession(res);
   } catch(err) {
     const detail=err && err.message ? err.message : String(err);
-    if(authToken) { try { await rpc('logout'); } catch(ignore) {} }
+    if(authToken) { forgetSession(); try { await rpc('logout'); } catch(ignore) {} }
     authEpoch++; dashGeneration++; countsGeneration++;
     authToken=null; role=null; own=null;
     clearOwnProfile();$('appContent').hidden=true; $('accessPage').hidden=false;
@@ -86,7 +118,7 @@ $('loginForm').addEventListener('submit',handleLogin);
 $('loginForm').addEventListener('keydown',function(event){
   if(event.key==='Enter' && !event.isComposing && event.target.tagName==='INPUT') handleLogin(event);
 });
-$('logoutBtn').onclick=async()=>{if(busy||dashBusy)return;const old=authToken;try{if(old)await rpc('logout');}catch(e){}authEpoch++;dashGeneration++;countsGeneration++;authToken=null;role=null;own=null;clearPrefixPlan();clearOwnProfile();closeDetails();$('viewerPassword').value='';$('accountStatus').textContent='';$('importForm').reset();$('importMessage').textContent='';resetEditor();$('studentCards').replaceChildren();$('search').value='';$('studentInfo').textContent='';$('studentInfo').hidden=true;$('accessMessage').textContent='';$('appContent').hidden=true;$('accessPage').hidden=false;};
+$('logoutBtn').onclick=async()=>{if(busy||dashBusy)return;const old=authToken;forgetSession();$('logoutBtn').disabled=true;try{if(old)await rpc('logout');}catch(e){}authEpoch++;dashGeneration++;countsGeneration++;authToken=null;role=null;own=null;clearPrefixPlan();clearOwnProfile();closeDetails();$('viewerPassword').value='';$('accountStatus').textContent='';$('importForm').reset();$('importMessage').textContent='';resetEditor();$('studentCards').replaceChildren();$('search').value='';$('studentInfo').textContent='';$('studentInfo').hidden=true;$('accessMessage').textContent='';$('appContent').hidden=true;$('accessPage').hidden=false;};
 $('confirmBtn').onclick=()=>{if(role!=='student'||!own||busy)return;resetEditor();$('level').value=Number(own.room[2])<=3?'lower':'upper';fillRooms($('level').value,$('room'),true,own.room);$('fullName').value=own.fullName;$('studentId').value=own.studentId;updateFileName();$('studentInfo').hidden=false;$('studentInfo').textContent=own.studentId+' · '+own.fullName+' · '+own.room;showPage('editor');if(own.alumni){$('studentInfo').textContent+=' · จบปี '+own.graduationYear;$('workLearn').value=own.workLearn;$('alumniPhone').value=own.phone;$('uploadBtn').textContent='บันทึกข้อมูลศิษย์เก่า';}message('เลือกรูปภาพใหม่แล้ว Crop ก่อนบันทึก','ok');updateControls();loadOwnPhoto();};
 $('cancelOwnConfirm').onclick=()=>{showPage('dashboard');loadOwnDashboard(false);};
 fillRooms('lower',$('importRoom'));$('importLevel').onchange=()=>fillRooms($('importLevel').value,$('importRoom'));
@@ -507,5 +539,5 @@ $('accessMessage').textContent='';
 if (!window.PTN_API.configured()) {
   $('loginBtn').disabled=true;
   $('accessMessage').textContent=window.PTN_API.configError();
-}
+}else{restoreSession();}
 })();
