@@ -364,6 +364,6 @@ $('loginBtn').disabled=false;
 $('accessMessage').textContent='';
 if (!window.PTN_API.configured()) {
   $('loginBtn').disabled=true;
-  $('accessMessage').textContent='ยังไม่ได้ตั้ง URL ของ GAS API ใน config.js';
+  $('accessMessage').textContent=window.PTN_API.configError();
 }
 })();
