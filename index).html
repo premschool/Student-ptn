@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <title>PTN | ทำเนียบนักเรียน</title>
+  <meta name="referrer" content="no-referrer">
+  <link rel="stylesheet" href="./styles.css">
+  
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.css">
+  <script async src="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.js"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/sweetalert2@11.14.5/dist/sweetalert2.all.min.js"></script>
+  
+
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Niramit:wght@700&amp;display=swap">
+  <link rel="stylesheet" href="./own-profile.css?v=7.0.5">
+  <style>
+    /* PTN V7.0.6 — admin-only logout icon */
+    #logoutBtn .logout-icon { display: none; }
+    #sessionBar.admin-session #logoutBtn {
+      flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px;
+      min-height: 44px; padding: 0; margin-left: auto;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: #fce8e8; color: #a32626; border-radius: 11px;
+    }
+    #sessionBar.admin-session #logoutBtn .logout-label { display: none; }
+    #sessionBar.admin-session #logoutBtn .logout-icon { display: block; flex: none; }
+    #sessionBar.admin-session #logoutBtn:not(:disabled):hover { background: #f7cfcf; }
+    #sessionBar.admin-session #logoutBtn:focus-visible { outline: 2px solid #a32626; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+<main class="wrap">
+  <section class="panel editor" id="accessPage"><h2>ยินต้อนรับสู่ PTN</h2><p class="sub"><strong>นักเรียนพิมพ์</strong>เลขประจำตัว 5 หลัก<br>รหัสผ่านที่ได้รับจากโรงเรียน</p>
+<form onsubmit="return false;" id="loginForm"><div class="field"><label for="loginUser">Username</label><input id="loginUser" required maxlength="64" autocomplete="username" autocapitalize="none" placeholder="รหัสนักเรียน / Username"></div><div class="field"><label for="loginPass">Password</label><input id="loginPass" type="password" required maxlength="128" autocomplete="current-password"></div><button id="loginBtn" type="button" class="save" disabled>เข้าสู่ระบบ</button><p id="accessMessage" class="status" role="status" aria-live="polite">กำลังเตรียมระบบ V7.0.7… หากข้อความนี้ไม่หาย กรุณารีเฟรชหน้า GitHub Pages</p></form><noscript><p>กรุณาเปิดใช้งาน JavaScript เพื่อเข้าสู่ระบบ</p></noscript></section>
+<div id="appContent" hidden>
+<div class="buttons session-bar" id="sessionBar"><strong id="roleLabel" style="flex:2"></strong><button id="studentAccountBtn" type="button" class="primary" hidden>บัญชีนักเรียน</button><button id="logoutBtn" type="button" title="ออกจากระบบ" aria-label="ออกจากระบบ"><span class="logout-label">ออกจากระบบ</span><svg class="logout-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 17l5-5-5-5M21 12H9"/><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/></svg></button></div>
+<button id="backVillage" type="button" hidden style="margin-bottom:12px">← กลับสู่ทำเนียบ</button><nav id="adminNav" class="nav" aria-label="เมนูหลัก"><button id="navToggle" type="button" class="nav-toggle" aria-expanded="false" aria-controls="navLinks" aria-label="เปิดเมนูผู้ดูแลระบบ"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>เมนูหลัก</span></button><div id="navLinks" class="nav-links"><button id="navCreate" class="active" type="button">เพิ่มนักเรียน</button><button id="navDashboard" type="button">ทำเนียบนักเรียน</button><button id="navImport" type="button">นำเข้ารายชื่อ</button><button id="navAccounts" type="button">บัญชีบุคลากร</button><button id="navRollover" type="button">เลื่อนชั้น</button></div></nav>
+<section id="ownPage" class="panel" hidden style="margin-bottom:16px"><div class="village-top"><div id="ownDashPhoto" class="village-avatar" aria-live="polite">ยังไม่มีภาพ</div><div class="village-summary"><h2>ข้อมูลของฉัน</h2><p id="villageOwnName" class="sub"></p><p id="ownStudentId" class="sub"></p><p id="ownStudentRoom" class="sub"></p><button id="openOwnEditor" type="button" class="primary" disabled>เปลี่ยนภาพ</button></div></div><p id="ownStatus" class="status" aria-live="polite"></p><button id="retryOwnPhoto" type="button" hidden>ลองโหลดภาพอีกครั้ง</button></section>
+<section id="studentConfirm" class="panel editor" hidden><h2 id="confirmTitle">ต้องการเปลี่ยนภาพหรือไม่</h2><div class="buttons"><button id="confirmBtn" type="button" class="primary">ใช่</button><button id="cancelOwnConfirm" type="button">กลับสู่ทำเนียบ</button></div></section>
+<section id="rolloverPage" class="panel editor" hidden><h2>เลื่อนชั้นประจำปี</h2><p>ม.1–ม.5 เลื่อนขึ้นหนึ่งระดับ ห้องเดิม · ม.6 รวมลงทะเบียนศิษย์เก่า · ม.1 ว่างสำหรับรับนักเรียนใหม่</p><p class="errorText">สำรอง Google Sheets ก่อนดำเนินการ ปิดการแก้ไขจากผู้ใช้อื่น และห้ามทำซ้ำปีเดิม</p><div class="field"><label for="gradYear">ปีการศึกษาที่จบ ม.6 (พ.ศ.)</label><input id="gradYear" inputmode="numeric" maxlength="4" placeholder="เช่น 2569"></div><div class="buttons"><button id="previewRollover" type="button">ตรวจสอบจำนวน</button><button id="doRollover" class="danger" type="button" disabled>เลื่อนชั้น</button></div><p id="rolloverStatus" class="status" aria-live="polite"></p><div id="rolloverCounts"></div><small>หากการประมวลผลขาดตอน ให้เจ้าของเปิด Apps Script แล้ว Run recoverRollover ก่อนใช้งานต่อ</small></section><section id="importPage" class="panel editor" hidden><h2>นำเข้ารายชื่อนักเรียน</h2><p>ดาวน์โหลดเทมเพลต 15 คอลัมน์ ระบบแยกห้องตามไฟล์ CSV อัตโนมัติ (เลือกห้องด้านล่างเฉพาะเทมเพลตเก่า 2 คอลัมน์) ไม่ต้องกรอก username/password</p><div class="field"><label for="importLevel">ระดับการศึกษา</label><select id="importLevel"><option value="lower">ม.ต้น</option><option value="upper">ม.ปลาย</option></select></div><div class="field"><label for="importRoom">ห้องเรียน</label><select id="importRoom"></select></div><div class="field"><label><input id="onlyM1" type="checkbox" style="width:auto;min-height:0;margin-right:8px">รับนักเรียนใหม่เฉพาะ ม.1/1–ม.1/3</label><small>เลือกหลังเลื่อนชั้น หรือยกเลิกเพื่อใช้การนำเข้าทุกระดับตามเดิม</small></div><button id="downloadTemplate" type="button">ดาวน์โหลดเทมเพลต CSV</button><form onsubmit="return false;" id="importForm"><div class="field" style="margin-top:16px"><label for="importFile">ไฟล์ CSV (UTF-8)</label><input id="importFile" type="file" accept=".csv,text/csv" required><small>ไม่เกิน 500 คนต่อครั้ง · รหัสเดิมในห้องเดิมจะอัปเดตข้อมูลโดยรักษาภาพและบัญชีเดิม · ช่องว่างจะไม่ทับข้อมูลเดิม · หากรหัสซ้ำข้ามห้องให้ย้ายผ่าน Dashboard ก่อน</small></div><button id="importBtn" class="save">นำเข้ารายชื่อ</button><p id="importMessage" class="status" role="status"></p></form></section>
+  <section id="accountsPage" class="panel editor" hidden><h2>จัดการบัญชีบุคลากร</h2><p>Director และ Staff อ่านข้อมูลได้เท่านั้น บัญชีอ่านจากชีต setting เพิ่มบัญชีและกำหนด role ในชีต แล้ว Run setupSetting</p><p id="accountStatus" class="status" role="status"></p><div class="field"><label for="viewerRole">บัญชี</label><select id="viewerRole"><option value="">-- เลือกบัญชี --</option></select></div><div class="field"><label for="viewerPassword">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</label><input id="viewerPassword" type="password" autocomplete="new-password" minlength="6" maxlength="128"></div><div class="buttons"><button id="setViewer" type="button" class="primary">ตั้ง / เปลี่ยนรหัสผ่าน</button><button id="disableViewer" type="button">ปิดบัญชี</button></div></section>
+  <section class="panel editor" id="editorPage">
+    <div id="editBanner" class="editBanner" hidden><strong id="editTitle">แก้ไขนักเรียน</strong><div>หากไม่เปลี่ยนภาพ ระบบจะใช้ภาพเดิม</div><button type="button" id="cancelEdit">ยกเลิกการแก้ไข</button></div>
+    <div id="studentInfo" class="editBanner" hidden aria-live="polite"></div>
+    <div class="buttons capture-options" aria-label="เลือกวิธีถ่ายภาพ">
+      <label id="takeBtn" hidden class="file-choice primary" for="camera">📷 กล้องหน้า<input id="camera" type="file" accept="image/*" capture="user" aria-label="ถ่ายรูปด้วยกล้องหน้า" disabled></label>
+      <label id="rearBtn" hidden class="file-choice" for="cameraRear">📷 กล้องหลัง<input id="cameraRear" type="file" accept="image/*" capture="environment" aria-label="ถ่ายรูปด้วยกล้องหลัง" disabled></label>
+      <label id="galleryBtn" class="file-choice" for="gallery">▧ เลือกรูปภาพ / ถ่ายภาพ<input id="gallery" type="file" accept="image/*" aria-label="เลือกรูปนักเรียน" disabled></label>
+    </div>
+    <div class="photo" id="photoBox">
+      <div class="placeholder" id="placeholder"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><circle cx="12" cy="11" r="3"/><path d="M6 20c0-5 12-5 12 0"/></svg>ยังไม่มีภาพถ่าย<br><small>ภาพนักเรียนขนาด 600 × 800 พิกเซล</small></div>
+      <img id="preview" alt="ภาพนักเรียน" hidden>
+    </div>
+    <div class="fallback-crop" id="fallbackCrop" hidden><small>โหมด Crop สำรอง: ปรับซูมและเลื่อนตำแหน่งภาพ</small><label for="cropZoom">ซูม</label><input id="cropZoom" type="range" min="1" max="4" step="0.02" value="1"><label for="cropX">ซ้าย–ขวา</label><input id="cropX" type="range" min="0" max="100" value="50"><label for="cropY">ขึ้น–ลง</label><input id="cropY" type="range" min="0" max="100" value="50"></div>
+    <div class="buttons crop-tools">
+      <button type="button" id="cropBtn" disabled>✂ Crop ภาพ</button>
+      <button type="button" id="editBtn" disabled>↶ ปรับ Crop</button>
+      <button type="button" id="clearBtn" disabled>ล้างรูป</button>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite">ถ่ายภาพหรือเลือกรูปก่อนเริ่ม</div>
+    <form onsubmit="return false;" id="studentForm" autocomplete="off">
+      <div class="fields">
+        <h2>ข้อมูลนักเรียน</h2>
+        <div class="field"><label for="level">ระดับการศึกษา <span class="req">*</span></label><select id="level" required><option value="">-- เลือกระดับ --</option><option value="lower">ม.ต้น</option><option value="upper">ม.ปลาย</option></select></div><div class="field"><label for="room">ชั้นเรียน <span class="req">*</span></label><select id="room" required><option value="">-- เลือกชั้นเรียน --</option></select></div>
+        <div class="field"><label for="fullName">ชื่อ-นามสกุล <span class="req">*</span></label><input id="fullName" type="text" required maxlength="150" placeholder="กรอกชื่อและนามสกุล"></div>
+        <div class="field"><label for="studentId">เลขประจำตัวนักเรียน <span class="req">*</span></label><input id="studentId" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" required placeholder="เช่น 00125" aria-describedby="idHelp"><small id="idHelp">ตัวเลข 5 หลัก สามารถขึ้นต้นด้วย 0 ได้ · ชื่อไฟล์ <span id="fileNameHint">ptnXXXXX.jpg</span></small></div>
+        <div class="field" id="externalPhotoField" hidden>
+          <label for="externalPhotoUrl">ลิงก์รูปภาพภายนอก (LH3 URL)</label>
+          <input id="externalPhotoUrl" type="url" inputmode="url" maxlength="2048" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://example.com/photo.jpg" aria-describedby="externalPhotoHelp externalPhotoStatus" disabled>
+          <small id="externalPhotoHelp">บันทึกเฉพาะ URL ตรงลงคอลัมน์ H ไม่อัปโหลดหรือคัดลอกภาพลง Folder · เมื่อเปลี่ยน URL จะไม่ส่งภาพที่เลือกไว้ · ล้าง URL เพื่อกลับไปใช้ภาพ Drive สำรอง (ถ้ามี)</small>
+          <div class="buttons" style="margin-top:8px"><button id="testExternalPhoto" type="button" disabled>ทดสอบโหลดภาพ</button><button id="saveExternalPhoto" class="primary" type="submit" disabled>บันทึกลิงก์โดยตรง</button></div>
+          <p id="externalPhotoStatus" class="status" role="status" aria-live="polite"></p>
+        </div>
+<fieldset id="profileFields" style="border:1px solid #dce5ef;border-radius:10px;margin:16px 0;padding:12px"><legend>ข้อมูลเพิ่มเติม (เฉพาะ Admin)</legend><small>หากกรอกชื่อและนามสกุลแยก ระบบจะรวมชื่อเต็มให้อัตโนมัติ</small><div class="profile-grid"><div class="field"><label for="profile0">คำนำหน้า</label><input id="profile0" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile1">ชื่อ</label><input id="profile1" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile2">นามสกุล</label><input id="profile2" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile3">วัน/เดือน/ปี เกิด</label><input id="profile3" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile4">เลขประชาชน</label><input id="profile4" maxlength="13" inputmode="numeric" autocomplete="off"></div><div class="field"><label for="profile5">เลขที่</label><input id="profile5" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile6">หมู่ที่</label><input id="profile6" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile7">ชื่อบ้าน</label><input id="profile7" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile8">ตำบล</label><input id="profile8" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile9">อำเภอ/เขต</label><input id="profile9" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile10">จังหวัด</label><input id="profile10" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile11">รหัสไปรษณีย์</label><input id="profile11" maxlength="5" inputmode="numeric" autocomplete="off"></div></div></fieldset>      </div>
+      <fieldset id="alumniFields" hidden style="border:1px solid #dce5ef;border-radius:10px;margin:16px 0;padding:12px"><legend>ข้อมูลศิษย์เก่า</legend><div class="field"><label for="workLearn">ขณะนี้ท่านกำลังทำงานหรือเรียนต่อที่ใด โปรดพิมพ์บอกด้วย</label><textarea id="workLearn" maxlength="500" rows="3" style="width:100%;font:inherit;padding:10px;border:1px solid #b9c9da;border-radius:10px" placeholder="ชื่อสถานที่ทำงานหรือสถานศึกษา"></textarea></div><div class="field"><label for="alumniPhone">เบอร์โทรติดต่อ</label><input id="alumniPhone" type="tel" inputmode="tel" maxlength="10" pattern="0[0-9]{8,9}" placeholder="08xxxxxxxx"></div><small>เปลี่ยนรูปตนเองได้ หรือบันทึกข้อมูลโดยไม่เปลี่ยนรูป</small></fieldset><button type="submit" id="uploadBtn" class="save" disabled>บันทึกภาพและข้อมูล</button>
+    </form>
+  </section>
+  <section class="panel dashboard" id="dashboardPage" hidden>
+    <h2 style="text-align:center">ทำเนียบนักเรียน</h2><p id="directoryHint" class="sub">ค้นหาและดูข้อมูลนักเรียน · แก้ไขและย้ายห้องได้เฉพาะ Admin</p>
+    <div class="stats" id="dashboardStats"><div class="stat"><small>จำนวนนักเรียนปกติ</small><strong id="totalAll">—</strong></div><div class="stat"><small>จำนวนศิษย์เก่า</small><strong id="totalAlumni">—</strong></div><div class="stat"><small id="roomCountLabel">นักเรียนในห้อง</small><strong id="totalRoom">—</strong></div><div class="stat"><small>ผลการค้นหา</small><strong id="totalFiltered">—</strong></div></div>
+    <p id="countStatus" role="status" aria-live="polite"></p>
+    <form onsubmit="return false;" id="dashboardFilter" class="toolbar"><div class="field"><label for="dashLevel">ระดับ</label><select id="dashLevel"><option value="lower">ม.ต้น</option><option value="upper">ม.ปลาย</option><option value="alumni">ศิษย์เก่า</option></select></div><div class="field"><label for="dashRoom" id="dashRoomLabel">ห้องเรียน</label><select id="dashRoom"></select></div><div class="field search"><label for="search">ค้นหาชื่อ / รหัส</label><input id="search" type="search" maxlength="150" placeholder="ชื่อ หรือ 00125"></div><button class="primary" type="submit" id="refreshBtn">ค้นหา / รีเฟรช</button></form>
+    <div id="dashStatus" class="status" role="status" aria-live="polite"></div><div id="studentCards" class="cards"></div><div class="pagebar"><button id="prevPage" type="button">ก่อนหน้า</button><span id="pageLabel">1 / 1</span><button id="nextPage" type="button">ถัดไป</button></div>
+  </section>
+  </div><p class="foot">สถิติผู้เข้าเยี่ยมชม <strong id="guestTotal">—</strong> ครั้ง<br>Credit : KRU.PRASIT@2569</p></main>
+<div id="detailModal" hidden><section class="panel" role="dialog" aria-modal="true" aria-labelledby="detailTitle"><h2 id="detailTitle">ข้อมูลนักเรียน</h2><dl id="detailValues"></dl><details id="detailExtra" hidden><summary>ข้อมูลเพิ่มเติม</summary><dl id="detailExtraValues"></dl></details><button id="closeDetails" type="button">ปิด</button></section></div><div id="nativePassword" class="native-modal" hidden><form onsubmit="return false;" id="nativePasswordForm" role="dialog" aria-modal="true" aria-labelledby="nativePasswordTitle"><h2 id="nativePasswordTitle"></h2><p id="nativePasswordText"></p><label for="nativePasswordInput">รหัสผ่านเพื่อยืนยัน</label><input id="nativePasswordInput" type="password" autocomplete="off" maxlength="128" required><div class="buttons"><button type="submit" class="primary" id="nativePasswordSubmit">ยืนยัน</button><button type="button" id="nativePasswordCancel">ยกเลิก</button></div></form></div>
+
+<script src="./bootstrap.js?v=7.0.5" defer></script>
+<script src="./config.js?v=7.0.5" defer></script>
+<script src="./api.js?v=7.0.5" defer></script>
+<script src="./app.js?v=7.0.6" defer></script>
+</body>
+</html>
