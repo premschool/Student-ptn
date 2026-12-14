@@ -172,54 +172,15 @@ $('navDashboard').onclick=async()=>{if(busy||dashBusy)return;if(!$('editorPage')
 $('cancelEdit').onclick=async()=>{if(busy||!await leaveEditor())return;resetEditor();showPage('dashboard');loadDashboard(dashPage);};
 function renderExisting(){if(role==='student'&&own){loadOwnPhoto();return;}if(editing&&existingPhoto){img.referrerPolicy='no-referrer';img.src=existingPhoto;setPhotoVisible(true);$('photoBox').classList.add('final');message('ใช้ภาพเดิม หรือเลือกภาพใหม่เพื่อ Crop');}}
 async function startEdit(s){if(role!=='admin'||dashBusy||busy)return;dashBusy=true;try{const details=await rpc('getStudentDetails',studentKey(s));resetEditor();editing=s;existingPhoto='';initialExternalPhotoUrl=details.lh3Url||'';$('externalPhotoUrl').value=initialExternalPhotoUrl;$('level').value=Number(s.room[2])<=3?'lower':'upper';fillRooms($('level').value,$('room'),true,s.room);$('fullName').value=s.fullName;fillProfile(details.profile);$('studentId').value=s.studentId;updateFileName();$('editBanner').hidden=false;$('editTitle').textContent='แก้ไข: '+s.fullName;$('uploadBtn').textContent='บันทึกการแก้ไข';showPage('editor');loading=true;updateControls();message('กำลังโหลดภาพเดิม...');const target=editing;try{const url=await resolvePhoto(details.lh3Url,()=>rpc('getStudentPhoto',studentKey(s),false),()=>editing===target&&!originalFile&&role==='admin');if(editing===target&&!originalFile){existingPhoto=url||'';if(url)renderExisting();else message('ยังไม่มีภาพ สามารถเพิ่มภาพภายหลังได้');}}catch(e){if(editing===target&&!originalFile)message('โหลดภาพเดิมไม่สำเร็จ สามารถแก้ข้อมูลหรือเลือกภาพใหม่ได้','error');}finally{if(editing===target&&!originalFile){loading=false;updateControls();}}}catch(e){await dialog('error','โหลดข้อมูลไม่สำเร็จ',e.message);}finally{dashBusy=false;}}
-let detailEpoch=0,detailRecord=null,detailSaving=false;
-function syncDetailContact(){
-  const editable=role==='admin'&&!!detailRecord;
-  $('detailPhone').readOnly=$('detailWorkLearn').readOnly=!editable||detailSaving;
-  $('detailSave').hidden=!editable;
-  $('detailSave').disabled=!editable||detailSaving||($('detailPhone').value.trim()===detailRecord.phone&&$('detailWorkLearn').value.trim()===detailRecord.workLearn);
-  $('closeDetails').disabled=detailSaving;
-}
-function detailStatus(text,error=false){$('detailSaveStatus').textContent=text;$('detailSaveStatus').dataset.error=String(error);}
-$('detailPhone').addEventListener('input',syncDetailContact);
-$('detailWorkLearn').addEventListener('input',syncDetailContact);
-$('detailSave').onclick=async()=>{
-  if(role!=='admin'||!detailRecord||detailSaving||busy||dashBusy||$('detailSave').disabled)return;
-  const record=detailRecord,epoch=detailEpoch,auth=authEpoch;
-  const current=()=>detailRecord===record&&epoch===detailEpoch&&auth===authEpoch&&role==='admin'&&!$('detailModal').hidden;
-  const phone=$('detailPhone').value.trim(),workLearn=$('detailWorkLearn').value.trim();
-  if(phone&&!/^0\d{8,9}$/.test(phone)){detailStatus('เบอร์โทรต้องเป็นตัวเลข 9–10 หลัก ขึ้นต้นด้วย 0 หรือเว้นว่าง',true);return;}
-  if(workLearn.length>500||/^[=+\-@]/.test(workLearn)){detailStatus('ข้อความไม่ถูกต้อง (สูงสุด 500 ตัวอักษร และไม่ขึ้นต้นด้วยเครื่องหมายสูตร)',true);return;}
-  detailSaving=true;dashBusy=true;syncDetailContact();detailStatus('');
-  try{
-    const password=await requestCrudPassword('ยืนยันบันทึกข้อมูล','บันทึกเบอร์โทรติดต่อและ work-learn','บันทึก');
-    if(password===null||!current())return;
-    detailStatus('กำลังบันทึก…');
-    const result=await rpc('updateStudentContact',record.key,{phone,workLearn},password);
-    if(!current())return;
-    if(!result||!result.success||!Number.isFinite(result.revision))throw new Error('ผลการบันทึกไม่สมบูรณ์ กรุณาโหลดข้อมูลใหม่');
-    record.key.revision=result.revision;record.card.revision=result.revision;
-    record.phone=result.phone;record.workLearn=result.workLearn;
-    $('detailPhone').value=result.phone;$('detailWorkLearn').value=result.workLearn;
-    detailStatus('✓ บันทึกข้อมูลสำเร็จ');
-  }catch(e){if(current())detailStatus(e.message,true);}
-  finally{detailSaving=false;dashBusy=false;if(current())syncDetailContact();}
-};
+let detailEpoch=0;
 function clearDetailValues(){
   $('detailValues').replaceChildren();
-  $('detailContact').hidden=true;
-  detailRecord=null;
-  $('detailWorkSection').hidden=true;
-  $('detailPhone').value='';
-  $('detailWorkLearn').value='';
-  detailStatus('');syncDetailContact();
-  $('detailPhoto').replaceChildren();
   $('detailExtraValues').replaceChildren();
   $('detailExtra').open=false;
   $('detailExtra').hidden=true;
 }
 function closeDetails(){detailEpoch++;$('detailModal').hidden=true;$('detailTitle').textContent='ข้อมูลนักเรียน';clearDetailValues();}
-$('closeDetails').onclick=()=>{if(!detailSaving)closeDetails();};
+$('closeDetails').onclick=closeDetails;
 function orderedDetailFields(d){
   const p=d.profile||{};
   const year=d.alumni?String(d.sheetKey||'').replace(/^old-/,''):'';
@@ -230,34 +191,21 @@ function orderedDetailFields(d){
     ['คำนำหน้าชื่อ',p['คำนำหน้า']],
     ['ชื่อ',p['ชื่อ']],
     ['นามสกุล',p['นามสกุล']],
-    ['ชื่อหมู่บ้าน',p['ชื่อบ้าน']],
-    ['บ้านเลขที่',p['เลขที่']],
+    ['วัน/เดือน/ปี เกิด',p['วัน/เดือน/ปี เกิด']],
+    ['ชื่อบ้าน',p['ชื่อบ้าน']],
+    ['เลขที่',p['เลขที่']],
     ['หมู่',p['หมู่ที่']],
     ['ตำบล',p['ตำบล']],
-    ['อำเภอ/เขต',p['อำเภอ/เขต']],
     ['จังหวัด',p['จังหวัด']],
     ['รหัสไปรษณีย์',p['รหัสไปรษณีย์']],
     ['จำนวนครั้งที่ Login',String(d.guest??0)]
   ];
 }
-function formatDetailBirthDate(value){
-  const text=String(value??'').trim();
-  const thaiDigits='๐๑๒๓๔๕๖๗๘๙';
-  const numeric=text.replace(/[๐-๙]/g,c=>String(thaiDigits.indexOf(c)));
-  const dmy=numeric.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
-  const ymd=numeric.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if(!dmy&&!ymd)return text;
-  const day=Number(dmy?dmy[1]:ymd[3]),month=Number(dmy?dmy[2]:ymd[2]),year=Number(dmy?dmy[3]:ymd[1]);
-  const ce=year>=2400?year-543:year;
-  if(ce<1900||ce>2100||month<1||month>12||day<1||day>31)return text;
-  const check=new Date(Date.UTC(ce,month-1,day));
-  if(check.getUTCFullYear()!==ce||check.getUTCMonth()!==month-1||check.getUTCDate()!==day)return text;
-  const months=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
-  return `${day} ${months[month-1]} ${ce+543}`;
-}
 function extraDetailFields(d){
   const p=d.profile||{};
-  return [['เลขประชาชน',p['เลขประชาชน']],['วัน/เดือน/ปี เกิด',formatDetailBirthDate(p['วัน/เดือน/ปี เกิด'])]];
+  const fields=[['เลขประชาชน',p['เลขประชาชน']],['อำเภอ/เขต',p['อำเภอ/เขต']]];
+  if(d.alumni)fields.push(['ทำงานหรือเรียนต่อ',d.workLearn],['เบอร์โทรติดต่อ',d.phone]);
+  return fields;
 }
 function renderDetailFields(target,fields){
   for(const [k,v] of fields){
@@ -268,31 +216,19 @@ function renderDetailFields(target,fields){
   }
 }
 async function openDetails(s){
-  if(!canRead()||detailSaving)return;
+  if(!canRead())return;
   const epoch=++detailEpoch,auth=authEpoch;
   $('detailModal').hidden=false;
   $('detailTitle').textContent='กำลังโหลดข้อมูล…';
   clearDetailValues();
-  $('detailPhoto').textContent='กำลังโหลดภาพ…';
-  const current=()=>epoch===detailEpoch&&auth===authEpoch&&canRead()&&!$('detailModal').hidden;
   try{
     const d=await rpc('getStudentDetails',studentKey(s));
-    if(!current())return;
+    if(epoch!==detailEpoch||auth!==authEpoch||!canRead())return;
     $('detailTitle').textContent=d.fullName;
     renderDetailFields($('detailValues'),orderedDetailFields(d));
-    detailRecord={key:studentKey(d),card:s,phone:String(d.phone??'').trim(),workLearn:String(d.workLearn??'').trim()};
-    $('detailPhone').value=detailRecord.phone;
-    $('detailWorkLearn').value=detailRecord.workLearn;
-    $('detailContact').hidden=false;$('detailWorkSection').hidden=false;syncDetailContact();
     renderDetailFields($('detailExtraValues'),extraDetailFields(d));
     $('detailExtra').hidden=false;
-    $('detailExtra').open=true;
-    // Column H first, then the existing authorized full-size Drive photo API.
-    // The epoch guard prevents a late image from appearing in another record.
-    const direct=safeLh3(d.lh3Url);
-    if(!direct&&!d.hasPhoto&&!s.hasPhoto){$('detailPhoto').textContent='ยังไม่มีภาพ';return;}
-    await mountRecordPhoto($('detailPhoto'),direct,()=>rpc('getStudentPhoto',studentKey(s),false),current);
-  }catch(e){if(current()){$('detailTitle').textContent=e.message;$('detailPhoto').textContent='ไม่สามารถโหลดข้อมูล';}}
+  }catch(e){if(epoch===detailEpoch&&auth===authEpoch)$('detailTitle').textContent=e.message;}
 }
 async function viewerStatus(){if(role!=='admin')return;const epoch=authEpoch;try{const rows=await rpc('getViewerStatus');if(epoch!==authEpoch)return;const select=$('viewerRole'),previous=select.value;select.replaceChildren(new Option('-- เลือกบัญชี --',''));for(const x of rows){select.add(new Option(x.username+' ('+x.role+') · '+(x.configured?'เปิดใช้งาน':'ยังไม่ตั้งรหัส'),x.username));}if(rows.some(x=>x.username===previous))select.value=previous;$('accountStatus').textContent=rows.length?'บัญชีบุคลากร '+rows.length+' บัญชี':'ยังไม่มีบัญชี Director/Staff — เพิ่มในชีต setting';}catch(e){if(epoch===authEpoch)$('accountStatus').textContent=e.message;}}
 $('navAccounts').onclick=async()=>{if(role!=='admin'||busy||dashBusy)return;if(!$('editorPage').hidden&&!await leaveEditor())return;resetEditor();showPage('accounts');viewerStatus();};
