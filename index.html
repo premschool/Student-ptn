@@ -65,11 +65,11 @@
 @media (min-width: 768px) and (pointer: fine) {
   main.wrap:has(> #accessPage:not([hidden])) {
     width: 100%;
-    max-width: 828px;
+    max-width: 1228px;
   }
   #accessPage {
     width: 100%;
-    max-width: 800px;
+    max-width: 1200px;
     margin-left: auto;
     margin-right: auto;
   }
@@ -93,11 +93,58 @@
 #studentCards .student-actions > .card-action-icon:focus-visible {outline:2px solid currentColor;outline-offset:-3px;}
 #studentCards .student-actions > .card-action-icon svg {display:block;flex:none;width:20px;height:20px;max-width:100%;pointer-events:none;}
 </style>
+<style>
+/* PTN V7.0.19 — two-column detail layout */
+#detailModal { padding: 10px; }
+#detailModal > .panel { box-sizing:border-box; width:100%; max-width:780px; max-height:calc(100vh - 20px); max-height:calc(100dvh - 20px); overflow:auto; overscroll-behavior:contain; border-radius:20px; padding:20px; background:#fff; color:#172c44; }
+#detailModal #detailTitle { font-size:28px; line-height:1.35; margin:0 0 12px; font-weight:700; overflow-wrap:anywhere; }
+#detailModal .detail-main { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:16px; align-items:start; }
+#detailModal #detailValues, #detailModal #detailExtraValues { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:8px 10px; margin:0; font-size:18px; line-height:1.5; align-items:start; overflow-wrap:anywhere; }
+#detailModal #detailExtraValues { grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1.1fr) minmax(0,1.4fr); margin-top:8px; }
+#detailModal dt { font-weight:700; color:#52616e; }
+#detailModal dd { min-width:0; margin:0; }
+#detailModal .detail-photo { aspect-ratio:3/4; width:100%; min-width:0; display:grid; place-items:center; background:#e7eef6; color:#52667d; overflow:hidden; text-align:center; font-size:16px; }
+#detailModal .detail-photo img { display:block; width:100%; height:100%; min-width:0; min-height:0; object-fit:contain; }
+#detailModal .detail-left { min-width:0; }
+#detailModal .detail-right { min-width:0; align-self:stretch; display:flex; flex-direction:column; }
+#detailModal .detail-contact { margin-top:12px; font-size:18px; line-height:1.5; }
+#detailModal .detail-contact[hidden], #detailModal #detailSave[hidden] { display:none !important; }
+#detailModal .detail-contact-phone { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; align-items:center; }
+#detailModal .detail-contact-work { display:grid; gap:6px; min-width:0; }
+#detailModal .detail-contact-label { font-weight:700; color:#52616e; overflow-wrap:anywhere; margin:0; }
+#detailModal .detail-contact-value { box-sizing:border-box; width:100%; min-width:0; border:1px solid #aebbc8; border-radius:7px; padding:8px 10px; min-height:42px; color:#172c44; background:#fff; font:inherit; }
+#detailModal .detail-contact-value[readonly] { background:#f5f7fa; }
+#detailModal #detailWorkLearn { min-height:88px; resize:vertical; white-space:pre-wrap; }
+#detailModal #detailExtra { border-top:1px solid #e0e5eb; padding-top:12px; margin:16px 0; }
+#detailModal #detailExtra summary { font-size:17px; color:#52616e; }
+#detailModal .detail-footer { display:flex; justify-content:space-evenly; gap:8px; flex-wrap:nowrap; align-items:center; margin-top:auto; padding-top:16px; }
+#detailModal .detail-footer button { flex:0 1 auto; min-height:46px; min-width:0; max-width:100%; padding:10px 16px; font-size:17px; white-space:nowrap; }
+#detailModal #detailSave { background:#087b65; color:white; }
+#detailModal #detailSaveStatus { margin:8px 0 0; font-size:16px; overflow-wrap:anywhere; }
+#detailModal #detailSaveStatus:empty { display:none; }
+@media (max-width:600px) { #detailModal #detailExtraValues { grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); } }
+#detailModal #detailSaveStatus[data-error="true"] { color:#a32626; }
+@media (max-width:480px) {
+  #detailModal { padding:8px; }
+  #detailModal > .panel { padding:12px; max-height:calc(100vh - 16px); max-height:calc(100dvh - 16px); }
+  #detailModal #detailTitle { font-size:23px; }
+  #detailModal .detail-main { grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:8px; }
+  #detailModal #detailValues { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:7px 5px; font-size:15px; }
+  #detailModal #detailExtraValues { grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); font-size:15px; }
+  #detailModal .detail-contact { font-size:16px; }
+  #detailModal .detail-contact-phone { grid-template-columns:minmax(0,1fr); gap:4px; }
+  #detailModal .detail-contact-value { padding:7px; }
+  #detailModal #detailExtra summary { font-size:16px; }
+  #detailModal .detail-footer { gap:4px; padding-top:12px; }
+  #detailModal .detail-footer button { flex:1 1 0; font-size:13px; padding:7px 2px; min-height:44px; }
+  #detailModal #detailSaveStatus { font-size:13px; }
+}
+</style>
 </head>
 <body>
 <main class="wrap">
-  <section class="panel editor" id="accessPage"><h2>ยินต้อนรับสู่ PTN</h2><p class="sub"><strong>Username=</strong>รหัส 5 หลัก<br>password=ptn(รหัส 2 รอบ)</p>
-<form onsubmit="return false;" id="loginForm"><div class="field"><label for="loginUser">Username</label><input id="loginUser" required maxlength="64" autocomplete="username เช่น 09908" autocapitalize="none" placeholder="รหัสนักเรียน"></div><div class="field"><label for="loginPass">Password</label><input id="loginPass" type="password" required maxlength="128" autocomplete="current-password" placeholder="ptn0990809908"></div><button id="loginBtn" type="button" class="save" disabled>เข้าสู่ระบบ</button><p id="accessMessage" class="status" role="status" aria-live="polite">กำลังเตรียมระบบ V7.0.15… หากข้อความนี้ไม่หาย กรุณารีเฟรชหน้า GitHub Pages</p></form><noscript><p>กรุณาเปิดใช้งาน JavaScript เพื่อเข้าสู่ระบบ</p></noscript></section>
+  <section class="panel editor" id="accessPage"><h2>ยินต้อนรับสู่ PTN</h2><p class="sub"><strong>นักเรียนพิมพ์</strong>เลขประจำตัว 5 หลัก<br>รหัสผ่านที่ได้รับจากโรงเรียน</p>
+<form onsubmit="return false;" id="loginForm"><div class="field"><label for="loginUser">Username</label><input id="loginUser" required maxlength="64" autocomplete="username" autocapitalize="none" placeholder="รหัสนักเรียน / Username"></div><div class="field"><label for="loginPass">Password</label><input id="loginPass" type="password" required maxlength="128" autocomplete="current-password"></div><button id="loginBtn" type="button" class="save" disabled>เข้าสู่ระบบ</button><p id="accessMessage" class="status" role="status" aria-live="polite">กำลังเตรียมระบบ V7.0.15… หากข้อความนี้ไม่หาย กรุณารีเฟรชหน้า GitHub Pages</p></form><noscript><p>กรุณาเปิดใช้งาน JavaScript เพื่อเข้าสู่ระบบ</p></noscript></section>
 <div id="appContent" hidden>
 <div class="buttons session-bar" id="sessionBar"><strong id="roleLabel" style="flex:2"></strong><button id="studentAccountBtn" type="button" class="primary" hidden>บัญชีนักเรียน</button><button id="logoutBtn" type="button" title="ออกจากระบบ" aria-label="ออกจากระบบ"><span class="logout-label">ออกจากระบบ</span><svg class="logout-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 17l5-5-5-5M21 12H9"/><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/></svg></button></div>
 <button id="backVillage" type="button" hidden style="margin-bottom:12px">← กลับสู่ทำเนียบ</button><nav id="adminNav" class="nav" aria-label="เมนูหลัก"><button id="navToggle" type="button" class="nav-toggle" aria-expanded="false" aria-controls="navLinks" aria-label="เปิดเมนูผู้ดูแลระบบ"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>เมนูหลัก</span></button><div id="navLinks" class="nav-links"><button id="navCreate" class="active" type="button">เพิ่มนักเรียน</button><button id="navDashboard" type="button">ทำเนียบนักเรียน</button><button id="navImport" type="button">นำเข้ารายชื่อ</button><button id="navAccounts" type="button">บัญชีบุคลากร</button><button id="navPrefix" type="button" hidden>ปรับคำนำหน้า</button><button id="navRollover" type="button">เลื่อนชั้น</button></div></nav>
@@ -147,23 +194,23 @@
           <div class="buttons" style="margin-top:8px"><button id="testExternalPhoto" type="button" disabled>ทดสอบโหลดภาพ</button><button id="saveExternalPhoto" class="primary" type="submit" disabled>บันทึกลิงก์โดยตรง</button></div>
           <p id="externalPhotoStatus" class="status" role="status" aria-live="polite"></p>
         </div>
-<fieldset id="profileFields" style="border:1px solid #dce5ef;border-radius:10px;margin:16px 0;padding:12px"><legend>ข้อมูลเพิ่มเติม (เฉพาะ Admin)</legend><small>หากกรอกชื่อและนามสกุลแยก ระบบจะรวมชื่อเต็มให้อัตโนมัติ</small><div class="profile-grid"><div class="field"><label for="profile0">คำนำหน้า</label><input id="profile0" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile1">ชื่อ</label><input id="profile1" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile2">นามสกุล</label><input id="profile2" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile3">วัน/เดือน/ปี เกิด</label><input id="profile3" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile4">เลขประชาชน</label><input id="profile4" maxlength="13" inputmode="numeric" autocomplete="off"></div><div class="field"><label for="profile5">บ้านเลขที่</label><input id="profile5" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile6">หมู่ที่</label><input id="profile6" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile7">ชื่อบ้าน</label><input id="profile7" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile8">ตำบล</label><input id="profile8" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile9">อำเภอ/เขต</label><input id="profile9" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile10">จังหวัด</label><input id="profile10" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile11">รหัสไปรษณีย์</label><input id="profile11" maxlength="5" inputmode="numeric" autocomplete="off"></div></div></fieldset>      </div>
+<fieldset id="profileFields" style="border:1px solid #dce5ef;border-radius:10px;margin:16px 0;padding:12px"><legend>ข้อมูลเพิ่มเติม (เฉพาะ Admin)</legend><small>หากกรอกชื่อและนามสกุลแยก ระบบจะรวมชื่อเต็มให้อัตโนมัติ</small><div class="profile-grid"><div class="field"><label for="profile0">คำนำหน้า</label><input id="profile0" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile1">ชื่อ</label><input id="profile1" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile2">นามสกุล</label><input id="profile2" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile3">วัน/เดือน/ปี เกิด</label><input id="profile3" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile4">เลขประชาชน</label><input id="profile4" maxlength="13" inputmode="numeric" autocomplete="off"></div><div class="field"><label for="profile5">เลขที่</label><input id="profile5" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile6">หมู่ที่</label><input id="profile6" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile7">ชื่อบ้าน</label><input id="profile7" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile8">ตำบล</label><input id="profile8" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile9">อำเภอ/เขต</label><input id="profile9" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile10">จังหวัด</label><input id="profile10" maxlength="200" autocomplete="off"></div><div class="field"><label for="profile11">รหัสไปรษณีย์</label><input id="profile11" maxlength="5" inputmode="numeric" autocomplete="off"></div></div></fieldset>      </div>
       <fieldset id="alumniFields" hidden style="border:1px solid #dce5ef;border-radius:10px;margin:16px 0;padding:12px"><legend>ข้อมูลศิษย์เก่า</legend><div class="field"><label for="workLearn">ขณะนี้ท่านกำลังทำงานหรือเรียนต่อที่ใด โปรดพิมพ์บอกด้วย</label><textarea id="workLearn" maxlength="500" rows="3" style="width:100%;font:inherit;padding:10px;border:1px solid #b9c9da;border-radius:10px" placeholder="ชื่อสถานที่ทำงานหรือสถานศึกษา"></textarea></div><div class="field"><label for="alumniPhone">เบอร์โทรติดต่อ</label><input id="alumniPhone" type="tel" inputmode="tel" maxlength="10" pattern="0[0-9]{8,9}" placeholder="08xxxxxxxx"></div><small>เปลี่ยนรูปตนเองได้ หรือบันทึกข้อมูลโดยไม่เปลี่ยนรูป</small></fieldset><button type="submit" id="uploadBtn" class="save" disabled>บันทึกภาพและข้อมูล</button>
     </form>
   </section>
   <section class="panel dashboard" id="dashboardPage" hidden>
-    <h2 style="text-align:center">ทำเนียบนักเรียน</h2><p id="directoryHint" class="sub">แก้ไขและย้ายห้องได้เฉพาะ Admin</p>
-    <div class="stats" id="dashboardStats"><div class="stat"><small>จำนวนนักเรียน</small><strong id="totalAll">—</strong></div><div class="stat"><small>จำนวนศิษย์เก่า</small><strong id="totalAlumni">—</strong></div><div class="stat"><small id="roomCountLabel">นักเรียนในห้อง</small><strong id="totalRoom">—</strong></div><div class="stat"><small>ผลการค้นหา</small><strong id="totalFiltered">—</strong></div></div>
+    <h2 style="text-align:center">ทำเนียบนักเรียน</h2><p id="directoryHint" class="sub">ค้นหาและดูข้อมูลนักเรียน · แก้ไขและย้ายห้องได้เฉพาะ Admin</p>
+    <div class="stats" id="dashboardStats"><div class="stat"><small>จำนวนนักเรียนปกติ</small><strong id="totalAll">—</strong></div><div class="stat"><small>จำนวนศิษย์เก่า</small><strong id="totalAlumni">—</strong></div><div class="stat"><small id="roomCountLabel">นักเรียนในห้อง</small><strong id="totalRoom">—</strong></div><div class="stat"><small>ผลการค้นหา</small><strong id="totalFiltered">—</strong></div></div>
     <p id="countStatus" role="status" aria-live="polite"></p>
     <form onsubmit="return false;" id="dashboardFilter" class="toolbar"><div class="field"><label for="dashLevel">ระดับ</label><select id="dashLevel"><option value="lower">ม.ต้น</option><option value="upper">ม.ปลาย</option><option value="alumni">ศิษย์เก่า</option></select></div><div class="field"><label for="dashRoom" id="dashRoomLabel">ห้องเรียน</label><select id="dashRoom"></select></div><div class="field search"><label for="search">ค้นหาชื่อ / รหัส</label><input id="search" type="search" maxlength="150" placeholder="ชื่อ หรือ 00125"></div><button class="primary" type="submit" id="refreshBtn">ค้นหา / รีเฟรช</button></form>
     <div id="dashStatus" class="status" role="status" aria-live="polite"></div><div id="studentCards" class="cards"></div><div class="pagebar" id="directoryPagebar" hidden><button id="prevPage" type="button">ก่อนหน้า</button><span id="pageLabel">1 / 1</span><button id="nextPage" type="button">ถัดไป</button></div>
   </section>
   </div><p class="foot">สถิติผู้เข้าเยี่ยมชม <strong id="guestTotal">—</strong> ครั้ง<br>Credit : KRU.PRASIT@2569</p></main>
-<div id="detailModal" hidden><section class="panel" role="dialog" aria-modal="true" aria-labelledby="detailTitle"><h2 id="detailTitle">ข้อมูลนักเรียน</h2><dl id="detailValues"></dl><details id="detailExtra" hidden><summary>ข้อมูลเพิ่มเติม</summary><dl id="detailExtraValues"></dl></details><button id="closeDetails" type="button">ปิด</button></section></div><div id="nativePassword" class="native-modal" hidden><form onsubmit="return false;" id="nativePasswordForm" role="dialog" aria-modal="true" aria-labelledby="nativePasswordTitle"><h2 id="nativePasswordTitle"></h2><p id="nativePasswordText"></p><label for="nativePasswordInput">รหัสผ่านเพื่อยืนยัน</label><input id="nativePasswordInput" type="password" autocomplete="off" maxlength="128" required><div class="buttons"><button type="submit" class="primary" id="nativePasswordSubmit">ยืนยัน</button><button type="button" id="nativePasswordCancel">ยกเลิก</button></div></form></div>
+<div id="detailModal" hidden><section class="panel" role="dialog" aria-modal="true" aria-labelledby="detailTitle"><h2 id="detailTitle">ข้อมูลนักเรียน</h2><div class="detail-main"><div class="detail-left"><dl id="detailValues"></dl><div id="detailContact" class="detail-contact detail-contact-phone" hidden><label for="detailPhone" class="detail-contact-label">เบอร์โทรติดต่อ</label><input id="detailPhone" class="detail-contact-value" type="tel" inputmode="tel" maxlength="10" autocomplete="off" placeholder="เบอร์โทรศัพท์" readonly></div><div id="detailWorkSection" class="detail-contact detail-contact-work" hidden><label for="detailWorkLearn" class="detail-contact-label">work-learn (ทำอะไรอยู่ บอกเราหน่อย)</label><textarea id="detailWorkLearn" class="detail-contact-value" rows="3" maxlength="500" placeholder="ระบุการเรียนต่อหรือการทำงาน" readonly></textarea></div></div><div class="detail-right"><div id="detailPhoto" class="detail-photo" role="status" aria-live="polite">กำลังโหลดภาพ…</div><div class="detail-footer"><button id="detailSave" type="button" hidden disabled>บันทึก</button><button id="closeDetails" type="button">ปิด</button></div><p id="detailSaveStatus" role="status" aria-live="polite"></p></div></div><details id="detailExtra" hidden><summary>ข้อมูลเพิ่มเติม</summary><dl id="detailExtraValues"></dl></details></section></div><div id="nativePassword" class="native-modal" hidden><form onsubmit="return false;" id="nativePasswordForm" role="dialog" aria-modal="true" aria-labelledby="nativePasswordTitle"><h2 id="nativePasswordTitle"></h2><p id="nativePasswordText"></p><label for="nativePasswordInput">รหัสผ่านเพื่อยืนยัน</label><input id="nativePasswordInput" type="password" autocomplete="off" maxlength="128" required><div class="buttons"><button type="submit" class="primary" id="nativePasswordSubmit">ยืนยัน</button><button type="button" id="nativePasswordCancel">ยกเลิก</button></div></form></div>
 
 <script src="./bootstrap.js?v=7.0.5" defer></script>
 <script src="./config.js?v=7.0.5" defer></script>
 <script src="./api.js?v=7.0.5" defer></script>
-<script src="./app.js?v=7.0.15" defer></script>
+<script src="./app.js?v=7.0.19" defer></script>
 </body>
 </html>
